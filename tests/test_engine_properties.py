@@ -1,0 +1,76 @@
+from pathlib import Path
+
+import pandas as pd
+import pytest
+from hypothesis import given, settings
+from hypothesis import strategies as st
+from sim_helpers import RandomValid
+
+from clustersched.sim.cluster import Cluster
+from clustersched.sim.engine import simulate
+from clustersched.sim.job import Job, jobs_from_frame
+from clustersched.trace import slicing, synthetic
+
+MACHINE_CPU = 4.0
+MACHINE_MEM = 1.0
+TOLERANCE = 1e-6
+
+
+@st.composite
+def workloads(draw: st.DrawFn) -> list[Job]:
+    n_jobs = draw(st.integers(min_value=1, max_value=40))
+    return [
+        Job(
+            job_id=job_id,
+            arrival=float(draw(st.integers(min_value=0, max_value=50))),
+            duration=draw(st.floats(min_value=0.5, max_value=30.0)),
+            cpu=draw(st.floats(min_value=0.05, max_value=MACHINE_CPU)),
+            mem=draw(st.floats(min_value=0.01, max_value=MACHINE_MEM)),
+        )
+        for job_id in range(n_jobs)
+    ]
+
+
+def assert_capacity_never_exceeded(records: pd.DataFrame) -> None:
+    # Usage on a machine only rises when a job starts, so checking at every start is enough.
+    for _, on_machine in records.groupby("machine"):
+        for t in on_machine["start"]:
+            running = on_machine[(on_machine["start"] <= t) & (on_machine["end"] > t)]
+            assert running["cpu"].sum() <= MACHINE_CPU + TOLERANCE
+            assert running["mem"].sum() <= MACHINE_MEM + TOLERANCE
+
+
+@settings(max_examples=200, deadline=None)
+@given(
+    jobs=workloads(),
+    n_machines=st.integers(min_value=1, max_value=4),
+    seed=st.integers(min_value=0, max_value=1000),
+)
+def test_random_valid_scheduler_keeps_every_invariant(
+    jobs: list[Job], n_machines: int, seed: int
+) -> None:
+    cluster = Cluster(n_machines, MACHINE_CPU, MACHINE_MEM)
+    records = simulate(jobs, cluster, RandomValid(seed)).records
+
+    assert sorted(records["job_id"]) == [job.job_id for job in jobs]
+    assert records["machine"].between(0, n_machines - 1).all()
+    assert (records["start"] >= records["arrival"]).all()
+    assert (records["end"] == records["start"] + records["duration"]).all()
+    work_done = ((records["end"] - records["start"]) * records["cpu"]).sum()
+    work_asked = sum(job.duration * job.cpu for job in jobs)
+    assert work_done == pytest.approx(work_asked)
+    assert_capacity_never_exceeded(records)
+
+
+def test_two_runs_give_identical_records() -> None:
+    params = synthetic.load_params(Path(__file__).parents[1] / "configs" / "synthetic.yaml")
+    tasks = synthetic.generate(params, 500, seed=5)
+    frame = slicing.scale_load(
+        slicing.expand(tasks, max_instances=10), 4, 0.8, machine_cpu=96, machine_mem=1.0
+    )
+    jobs = jobs_from_frame(frame)
+
+    def run() -> str:
+        return simulate(jobs, Cluster(4, 96, 1.0), RandomValid(seed=1)).records.to_csv()
+
+    assert run() == run()
