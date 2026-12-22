@@ -1,4 +1,4 @@
-.PHONY: setup test lint
+.PHONY: setup test lint data
 
 setup:
 	uv sync --locked
@@ -10,3 +10,6 @@ lint:
 	uv run ruff check .
 	uv run ruff format --check .
 	uv run mypy
+
+data:
+	uv run cs data

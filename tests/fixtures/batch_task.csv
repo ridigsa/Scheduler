@@ -1,0 +1,10 @@
+M1,1,j_1,1,Terminated,200,260,100,0.5
+R2_1,4,j_1,1,Terminated,100,100,50,0.2
+M1,2,j_2,2,Failed,150,170,100,0.3
+M1,1,j_3,1,Terminated,120,180,,
+M1,1,j_4,1,Terminated,0,50,100,0.3
+M1,1,j_5,1,Terminated,300,250,100,0.3
+M1,,j_6,1,Terminated,130,190,100,0.3
+task_abc==,3,j_7,3,Terminated,100,400,250,1.2
+M1,1,j_8,1,Terminated,140,160,100,101
+M1,1,j_9,1,Running,140,,100,0.3
