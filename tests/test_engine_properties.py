@@ -15,6 +15,7 @@ from clustersched.schedulers.easy_backfilling import EasyBackfilling
 from clustersched.schedulers.estimator import Estimator
 from clustersched.schedulers.fifo_first_fit import FifoFirstFit
 from clustersched.schedulers.sjf import SjfOracle
+from clustersched.schedulers.tetris import Tetris
 from clustersched.sim.cluster import Cluster
 from clustersched.sim.engine import simulate
 from clustersched.sim.job import Job, jobs_from_frame
@@ -35,6 +36,7 @@ SCHEDULERS: dict[str, Callable[[int], Scheduler]] = {
     "EASY backfilling (wrong estimates)": lambda seed: EasyBackfilling(
         Estimator("always 1 s", lambda job: 1.0)
     ),
+    "Tetris (oracle)": lambda seed: Tetris(),
 }
 
 
