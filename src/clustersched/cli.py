@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pandas as pd
 
+from clustersched.experiments import run
 from clustersched.sim import perf
 from clustersched.trace import alibaba, summary, synthetic
 
@@ -49,6 +50,18 @@ def build_parser() -> argparse.ArgumentParser:
     sim_perf.add_argument("--processed-dir", type=Path, default=Path("data/processed"))
     sim_perf.add_argument("--results-dir", type=Path, default=Path("results"))
     sim_perf.set_defaults(run=run_sim_perf)
+
+    one_run = commands.add_parser(
+        "run", help="simulate one scheduler on one sampled test slice and write results/runs/"
+    )
+    one_run.add_argument("--config", type=Path, default=Path("configs/run.yaml"))
+    one_run.add_argument("--scheduler", choices=sorted(run.SCHEDULERS))
+    one_run.add_argument("--load", type=float, help="target load, replacing the config's")
+    one_run.add_argument("--seed", type=int, help="slice seed, replacing the config's")
+    one_run.add_argument("--processed-dir", type=Path, default=Path("data/processed"))
+    one_run.add_argument("--split", type=Path, default=Path("configs/split.yaml"))
+    one_run.add_argument("--out-dir", type=Path, default=Path("results/runs"))
+    one_run.set_defaults(run=run_one)
     return parser
 
 
@@ -69,6 +82,13 @@ def run_summarize_data(args: argparse.Namespace) -> None:
 
 def run_sim_perf(args: argparse.Namespace) -> None:
     perf.measure(args.processed_dir, args.results_dir)
+
+
+def run_one(args: argparse.Namespace) -> None:
+    config = run.load_config(
+        args.config, scheduler=args.scheduler, target_load=args.load, seed=args.seed
+    )
+    run.run(config, args.processed_dir, args.split, args.out_dir)
 
 
 def main(argv: list[str] | None = None) -> int:

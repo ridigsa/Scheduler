@@ -53,18 +53,43 @@ def test_summary_by_hand() -> None:
 
 
 def test_utilization_counts_only_the_part_of_a_job_inside_the_window() -> None:
-    records = pd.DataFrame(
-        {"arrival": [0.0, 100.0], "start": [50.0, 100.0], "end": [150.0, 101.0], "cpu": [4.0, 4.0]}
-    )
+    records = pd.DataFrame({"start": [50.0, 100.0], "end": [150.0, 101.0], "cpu": [4.0, 4.0]})
     # Job 0 runs 50 of the 100 window seconds on a full machine; job 1 starts at the window end.
-    assert metrics.arrival_window_utilization(records, 1, 4.0) == pytest.approx(0.5)
+    assert metrics.utilization(records, 0.0, 100.0, 1, 4.0) == pytest.approx(0.5)
 
 
-def test_utilization_is_undefined_when_all_jobs_arrive_together() -> None:
+def test_summary_measures_only_later_arrivals_but_counts_earlier_jobs_in_utilization() -> None:
+    # One 4-core machine. Job 0 arrives before measuring starts and runs 0-30 on 2 cores.
     records = pd.DataFrame(
-        {"arrival": [5.0, 5.0], "start": [5.0, 5.0], "end": [6.0, 7.0], "cpu": [1.0, 1.0]}
+        {
+            "job_id": [0, 1, 2],
+            "arrival": [0.0, 10.0, 20.0],
+            "duration": [30.0, 5.0, 20.0],
+            "cpu": [2.0, 1.0, 1.0],
+            "mem": [0.1, 0.1, 0.1],
+            "start": [0.0, 10.0, 20.0],
+            "end": [30.0, 15.0, 40.0],
+            "machine": [0, 0, 0],
+        }
     )
-    assert np.isnan(metrics.arrival_window_utilization(records, 1, 4.0))
+    summary = metrics.summarize(
+        SimResult(records, np.array([0.001])), n_machines=1, machine_cpu=4.0, measure_from=10.0
+    )
+    assert summary.n_jobs == 2
+    assert summary.mean_jct == pytest.approx(12.5)
+    # Window 10-20 s: job 0 uses 2 cores throughout, job 1 uses 1 core for 5 s.
+    assert summary.cpu_utilization == pytest.approx((2 * 10 + 1 * 5) / (4 * 10))
+    assert summary.makespan == 30.0
+
+
+def test_summary_needs_at_least_one_measured_job() -> None:
+    with pytest.raises(ValueError, match="measure_from"):
+        metrics.summarize(hand_result(), n_machines=1, machine_cpu=4.0, measure_from=1000.0)
+
+
+def test_utilization_is_undefined_over_an_empty_window() -> None:
+    records = pd.DataFrame({"start": [5.0, 5.0], "end": [6.0, 7.0], "cpu": [1.0, 1.0]})
+    assert np.isnan(metrics.utilization(records, 5.0, 5.0, 1, 4.0))
 
 
 def test_jain_index_extremes() -> None:

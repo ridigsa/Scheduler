@@ -1,0 +1,22 @@
+# One `cs run`. A sweep keeps everything here except scheduler, target_load and seed.
+
+# fifo-first-fit, best-fit, sjf-oracle, easy-oracle or tetris-oracle.
+scheduler: best-fit
+target_load: 0.9
+# Picks which slice of the test days is used, so the same seed gives every scheduler and load
+# the same jobs.
+seed: 0
+
+# Fewer machines stretch the scaled arrivals over more simulated time, so the long jobs that hold
+# much of the trace's work overlap the measured window; 32 also keeps the full-queue schedulers
+# to minutes per run.
+machines: 32
+# Trace hours simulated before measuring starts, so the cluster is already busy, then the trace
+# hours whose jobs are measured.
+warmup_hours: 2
+measure_hours: 4
+# Jobs per task after instance expansion.
+max_instances: 1
+
+# Weight of the shortness term against the packing term; 0 is packing alone.
+tetris_srt_weight: 1.0
