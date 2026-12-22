@@ -10,6 +10,7 @@ from sim_helpers import RandomValid
 from clustersched.schedulers.base import Scheduler
 from clustersched.schedulers.best_fit import BestFit
 from clustersched.schedulers.fifo_first_fit import FifoFirstFit
+from clustersched.schedulers.sjf import SjfOracle
 from clustersched.sim.cluster import Cluster
 from clustersched.sim.engine import simulate
 from clustersched.sim.job import Job, jobs_from_frame
@@ -24,6 +25,7 @@ SCHEDULERS: dict[str, Callable[[int], Scheduler]] = {
     "random valid": RandomValid,
     "FIFO first-fit": lambda seed: FifoFirstFit(),
     "best-fit": lambda seed: BestFit(),
+    "SJF (oracle)": lambda seed: SjfOracle(),
 }
 
 
