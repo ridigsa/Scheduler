@@ -1,14 +1,16 @@
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
 from sim_helpers import RandomValid
 
-from clustersched.schedulers.base import Scheduler
+from clustersched.schedulers.base import Placement, Scheduler
 from clustersched.schedulers.best_fit import BestFit
+from clustersched.schedulers.capacity import FreeCapacity
 from clustersched.schedulers.fifo_first_fit import FifoFirstFit
 from clustersched.schedulers.sjf import SjfOracle
 from clustersched.sim.cluster import Cluster
@@ -74,6 +76,53 @@ def test_scheduler_keeps_every_invariant(
     work_asked = sum(job.duration * job.cpu for job in jobs)
     assert work_done == pytest.approx(work_asked)
     assert_capacity_never_exceeded(records)
+
+
+class UnfilteredBestFit(Scheduler):
+    """Best-fit without the up-front filter: every job gets the full fit check at its turn."""
+
+    name = "unfiltered best-fit"
+
+    def __init__(self, key: Callable[[Job], float] | None = None) -> None:
+        self.key = key
+
+    def schedule(self, now: float, pending: Collection[Job], cluster: Cluster) -> list[Placement]:
+        order = list(pending) if self.key is None else sorted(pending, key=self.key)
+        free = FreeCapacity(cluster)
+        placements = []
+        for job in order:
+            fits = free.fit_mask(job)
+            if fits.any():
+                room_left = (free.cpu - job.cpu) / free.machine_cpu + (
+                    free.mem - job.mem
+                ) / free.machine_mem
+                machine = int(np.where(fits, room_left, np.inf).argmin())
+                free.take(job, machine)
+                placements.append((job.job_id, machine))
+        return placements
+
+
+WITH_AND_WITHOUT_FILTER: dict[str, tuple[Callable[[], Scheduler], Callable[[], Scheduler]]] = {
+    "best-fit": (BestFit, UnfilteredBestFit),
+    "SJF (oracle)": (SjfOracle, lambda: UnfilteredBestFit(key=lambda job: job.duration)),
+}
+
+
+@pytest.mark.parametrize(
+    "pair", WITH_AND_WITHOUT_FILTER.values(), ids=WITH_AND_WITHOUT_FILTER.keys()
+)
+@settings(max_examples=200, deadline=None)
+@given(jobs=workloads(), n_machines=st.integers(min_value=1, max_value=4))
+def test_up_front_filter_changes_no_placement(
+    pair: tuple[Callable[[], Scheduler], Callable[[], Scheduler]],
+    jobs: list[Job],
+    n_machines: int,
+) -> None:
+    def run(scheduler: Scheduler) -> pd.DataFrame:
+        return simulate(jobs, Cluster(n_machines, MACHINE_CPU, MACHINE_MEM), scheduler).records
+
+    make_filtered, make_unfiltered = pair
+    pd.testing.assert_frame_equal(run(make_filtered()), run(make_unfiltered()))
 
 
 def test_two_runs_give_identical_records() -> None:

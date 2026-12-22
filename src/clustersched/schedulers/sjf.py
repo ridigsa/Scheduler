@@ -19,5 +19,5 @@ class SjfOracle(Scheduler):
     name = "SJF (oracle)"
 
     def schedule(self, now: float, pending: Collection[Job], cluster: Cluster) -> list[Placement]:
-        # sorted is stable and pending is in arrival order, so equal durations keep arrival order.
-        return place_best_fit(sorted(pending, key=lambda job: job.duration), cluster)
+        # The sort is stable and pending is in arrival order, so equal durations keep arrival order.
+        return place_best_fit(pending, cluster, key=lambda job: job.duration)

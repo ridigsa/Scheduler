@@ -1,6 +1,6 @@
 """Best-fit: arrival order, skip jobs that do not fit, pack each job where it leaves least room."""
 
-from collections.abc import Collection, Iterable
+from collections.abc import Callable, Collection, Iterable
 
 import numpy as np
 
@@ -10,13 +10,19 @@ from clustersched.sim.cluster import Cluster
 from clustersched.sim.job import Job
 
 
-def place_best_fit(order: Iterable[Job], cluster: Cluster) -> list[Placement]:
-    """Walk jobs in the given order; place each that fits where it leaves least room, skip others.
+def place_best_fit(
+    pending: Iterable[Job], cluster: Cluster, key: Callable[[Job], float] | None = None
+) -> list[Placement]:
+    """Place each job that fits where it leaves least room and skip the rest.
 
-    Room left is free CPU plus free memory after placement, each as a fraction of one machine, so
-    the two resources count equally.
+    Jobs go in pending order, or sorted by key. Room left is free CPU plus free memory after
+    placement, each as a fraction of one machine, so the two resources count equally.
     """
     free = FreeCapacity(cluster)
+    # Filtering before sorting means only the few jobs that could start get sorted, not the queue.
+    order = free.could_fit(pending)
+    if key is not None:
+        order.sort(key=key)
     placements = []
     for job in order:
         if not free.may_fit(job):

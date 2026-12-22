@@ -1,5 +1,7 @@
 """A scheduler's working copy of free capacity while it plans one call's placements."""
 
+from collections.abc import Iterable
+
 import numpy as np
 import numpy.typing as npt
 
@@ -23,12 +25,18 @@ class FreeCapacity:
         self._most_mem = float(self.mem.max())
 
     def may_fit(self, job: Job) -> bool:
-        """Scalar pre-check. False means the job fits nowhere; True still needs fit_mask.
-
-        With a long queue most jobs fit nowhere, and skipping the numpy mask for them is what
-        keeps a full-queue scan affordable.
-        """
+        """Scalar pre-check, far cheaper than fit_mask. False means the job fits nowhere."""
         return job.cpu <= self._most_cpu + EPS and job.mem <= self._most_mem + EPS
+
+    def could_fit(self, jobs: Iterable[Job]) -> list[Job]:
+        """The jobs that pass may_fit now, in their given order.
+
+        Placements only shrink free capacity, so a job dropped here would fit nowhere later in
+        the same call either, and filtering first changes no placement.
+        """
+        most_cpu = self._most_cpu + EPS
+        most_mem = self._most_mem + EPS
+        return [job for job in jobs if job.cpu <= most_cpu and job.mem <= most_mem]
 
     def fit_mask(self, job: Job) -> npt.NDArray[np.bool_]:
         return (job.cpu <= self.cpu + EPS) & (job.mem <= self.mem + EPS)
