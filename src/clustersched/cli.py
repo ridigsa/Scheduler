@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pandas as pd
 
+from clustersched.sim import perf
 from clustersched.trace import alibaba, summary, synthetic
 
 
@@ -41,6 +42,13 @@ def build_parser() -> argparse.ArgumentParser:
     summarize.add_argument("--split", type=Path, default=Path("configs/split.yaml"))
     summarize.add_argument("--results-dir", type=Path, default=Path("results"))
     summarize.set_defaults(run=run_summarize_data)
+
+    sim_perf = commands.add_parser(
+        "sim-perf", help="measure simulator throughput and write results/sim_perf.md"
+    )
+    sim_perf.add_argument("--processed-dir", type=Path, default=Path("data/processed"))
+    sim_perf.add_argument("--results-dir", type=Path, default=Path("results"))
+    sim_perf.set_defaults(run=run_sim_perf)
     return parser
 
 
@@ -57,6 +65,10 @@ def run_fit_synthetic(args: argparse.Namespace) -> None:
 
 def run_summarize_data(args: argparse.Namespace) -> None:
     summary.write_summary(args.processed_dir, args.split, args.results_dir)
+
+
+def run_sim_perf(args: argparse.Namespace) -> None:
+    perf.measure(args.processed_dir, args.results_dir)
 
 
 def main(argv: list[str] | None = None) -> int:
