@@ -1,0 +1,25 @@
+# Raw and processed trace data is several GB; scripts regenerate it.
+data/
+
+# Per-run job records are large; the summary files next to them are committed.
+results/runs/
+
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.hypothesis/
+.coverage
+htmlcov/
+
+.ipynb_checkpoints/
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
