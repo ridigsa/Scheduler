@@ -3,7 +3,8 @@
 from collections.abc import Collection
 
 from clustersched.schedulers.base import Placement, Scheduler
-from clustersched.sim.cluster import EPS, Cluster
+from clustersched.schedulers.capacity import FreeCapacity
+from clustersched.sim.cluster import Cluster
 from clustersched.sim.job import Job
 
 
@@ -18,14 +19,15 @@ class FifoFirstFit(Scheduler):
     name = "FIFO first-fit"
 
     def schedule(self, now: float, pending: Collection[Job], cluster: Cluster) -> list[Placement]:
-        free_cpu, free_mem = cluster.free_cpu.copy(), cluster.free_mem.copy()
+        free = FreeCapacity(cluster)
         placements = []
         for job in pending:
-            fits = (job.cpu <= free_cpu + EPS) & (job.mem <= free_mem + EPS)
+            if not free.may_fit(job):
+                break
+            fits = free.fit_mask(job)
             if not fits.any():
                 break
             machine = int(fits.argmax())
-            free_cpu[machine] -= job.cpu
-            free_mem[machine] -= job.mem
+            free.take(job, machine)
             placements.append((job.job_id, machine))
         return placements
