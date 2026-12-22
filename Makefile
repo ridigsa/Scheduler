@@ -13,3 +13,4 @@ lint:
 
 data:
 	uv run cs data
+	uv run cs fit-synthetic

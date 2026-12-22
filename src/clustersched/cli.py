@@ -5,7 +5,9 @@ import logging
 from importlib.metadata import version
 from pathlib import Path
 
-from clustersched.trace import alibaba
+import pandas as pd
+
+from clustersched.trace import alibaba, synthetic
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -24,12 +26,25 @@ def build_parser() -> argparse.ArgumentParser:
     data.add_argument("--raw-dir", type=Path, default=Path("data/raw"))
     data.add_argument("--out-dir", type=Path, default=Path("data/processed"))
     data.set_defaults(run=run_data)
+
+    fit = commands.add_parser(
+        "fit-synthetic", help="fit synthetic workload parameters to the processed trace"
+    )
+    fit.add_argument("--tasks", type=Path, default=Path("data/processed/tasks.parquet"))
+    fit.add_argument("--out", type=Path, default=Path("configs/synthetic.yaml"))
+    fit.set_defaults(run=run_fit_synthetic)
     return parser
 
 
 def run_data(args: argparse.Namespace) -> None:
     alibaba.download(args.raw_dir)
     alibaba.build(args.raw_dir, args.out_dir)
+
+
+def run_fit_synthetic(args: argparse.Namespace) -> None:
+    columns = ["arrival", "duration", "cpu", "mem", "instance_num"]
+    tasks = pd.read_parquet(args.tasks, columns=columns)
+    synthetic.save_params(synthetic.fit(tasks), args.out)
 
 
 def main(argv: list[str] | None = None) -> int:
