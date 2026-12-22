@@ -38,6 +38,9 @@ class FreeCapacity:
         most_mem = self._most_mem + EPS
         return [job for job in jobs if job.cpu <= most_cpu and job.mem <= most_mem]
 
+    def fits(self, job: Job, machine: int) -> bool:
+        return bool(job.cpu <= self.cpu[machine] + EPS and job.mem <= self.mem[machine] + EPS)
+
     def fit_mask(self, job: Job) -> npt.NDArray[np.bool_]:
         return (job.cpu <= self.cpu + EPS) & (job.mem <= self.mem + EPS)
 

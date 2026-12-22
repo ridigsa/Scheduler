@@ -11,6 +11,8 @@ from sim_helpers import RandomValid
 from clustersched.schedulers.base import Placement, Scheduler
 from clustersched.schedulers.best_fit import BestFit
 from clustersched.schedulers.capacity import FreeCapacity
+from clustersched.schedulers.easy_backfilling import EasyBackfilling
+from clustersched.schedulers.estimator import Estimator
 from clustersched.schedulers.fifo_first_fit import FifoFirstFit
 from clustersched.schedulers.sjf import SjfOracle
 from clustersched.sim.cluster import Cluster
@@ -28,6 +30,11 @@ SCHEDULERS: dict[str, Callable[[int], Scheduler]] = {
     "FIFO first-fit": lambda seed: FifoFirstFit(),
     "best-fit": lambda seed: BestFit(),
     "SJF (oracle)": lambda seed: SjfOracle(),
+    "EASY backfilling (oracle)": lambda seed: EasyBackfilling(),
+    # Every estimate 1 s: running jobs outlive their estimates, which the oracle never does.
+    "EASY backfilling (wrong estimates)": lambda seed: EasyBackfilling(
+        Estimator("always 1 s", lambda job: 1.0)
+    ),
 }
 
 
