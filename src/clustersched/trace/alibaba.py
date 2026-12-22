@@ -3,10 +3,13 @@
 import hashlib
 import json
 import logging
+import operator
 import tarfile
 import urllib.request
 from collections.abc import Iterator
 from contextlib import contextmanager
+from dataclasses import asdict, dataclass, field
+from functools import reduce
 from pathlib import Path
 from typing import IO
 
@@ -66,21 +69,24 @@ def _sha256(path: Path) -> str:
         return hashlib.file_digest(f, "sha256").hexdigest()
 
 
-def clean_tasks(raw: pd.DataFrame) -> pd.DataFrame:
-    """Keep finished tasks with valid demands, in cores, machine-memory fraction and seconds."""
-    valid = (
-        (raw["status"] == "Terminated")
-        & (raw["instance_num"] > 0)
-        & raw["task_type"].notna()
-        & (raw["plan_cpu"] > 0)
-        & (raw["plan_mem"] > 0)
-        & (raw["plan_mem"] <= 100)
+def requirements(raw: pd.DataFrame) -> dict[str, pd.Series]:
+    """One mask per rule a batch_task row must pass to be kept; missing values fail."""
+    return {
+        "status is Terminated": raw["status"] == "Terminated",
+        "instance_num > 0": raw["instance_num"] > 0,
+        "task_type present": raw["task_type"].notna(),
+        "plan_cpu > 0": raw["plan_cpu"] > 0,
+        "plan_mem in (0, 100]": (raw["plan_mem"] > 0) & (raw["plan_mem"] <= 100),
         # Time 0 is the start of the trace window, so these tasks probably began earlier and
         # their real duration is unknown.
-        & (raw["start_time"] > 0)
-        & (raw["end_time"] >= raw["start_time"])
-    )
-    tasks = raw.loc[valid]
+        "start_time > 0": raw["start_time"] > 0,
+        "end_time >= start_time": raw["end_time"] >= raw["start_time"],
+    }
+
+
+def clean_tasks(raw: pd.DataFrame) -> pd.DataFrame:
+    """Keep finished tasks with valid demands, in cores, machine-memory fraction and seconds."""
+    tasks = raw.loc[reduce(operator.and_, requirements(raw).values())]
     return pd.DataFrame(
         {
             "arrival": tasks["start_time"].astype("int64"),
@@ -97,10 +103,21 @@ def clean_tasks(raw: pd.DataFrame) -> pd.DataFrame:
     )
 
 
-def read_tasks(source: str | Path | IO[bytes], chunksize: int = 1_000_000) -> pd.DataFrame:
-    """Read a header-less batch_task CSV in chunks and return the cleaned tasks in time order."""
+@dataclass
+class FilterReport:
+    """Rows read and kept, and how many rows failed each rule; a row can fail several."""
+
+    rows_read: int = 0
+    rows_kept: int = 0
+    failed: dict[str, int] = field(default_factory=dict)
+
+
+def read_tasks(
+    source: str | Path | IO[bytes], chunksize: int = 1_000_000
+) -> tuple[pd.DataFrame, FilterReport]:
+    """Read a header-less batch_task CSV in chunks; return the cleaned tasks in time order."""
     cleaned = []
-    n_raw = 0
+    report = FilterReport()
     for chunk in pd.read_csv(
         source,
         header=None,
@@ -108,15 +125,18 @@ def read_tasks(source: str | Path | IO[bytes], chunksize: int = 1_000_000) -> pd
         dtype=STRING_COLUMNS,
         chunksize=chunksize,
     ):
-        n_raw += len(chunk)
+        report.rows_read += len(chunk)
+        for rule, passed in requirements(chunk).items():
+            report.failed[rule] = report.failed.get(rule, 0) + int((~passed).sum())
         cleaned.append(clean_tasks(chunk))
     tasks = pd.concat(cleaned, ignore_index=True)
-    log.info("kept %d of %d batch_task rows", len(tasks), n_raw)
+    report.rows_kept = len(tasks)
+    log.info("kept %d of %d batch_task rows", report.rows_kept, report.rows_read)
     # The CSV is not in time order; sorting makes time slices and day splits contiguous, and the
     # extra keys make the order, and so task_id, deterministic.
     tasks = tasks.sort_values(["arrival", "job_name", "task_name"], ignore_index=True)
     tasks.insert(0, "task_id", np.arange(len(tasks), dtype=np.int64))
-    return tasks
+    return tasks, report
 
 
 def read_machine_capacity(source: str | Path | IO[bytes]) -> dict[str, float]:
@@ -146,12 +166,13 @@ def _open_csv(archive: Path) -> Iterator[IO[bytes]]:
 
 
 def build(raw_dir: Path, out_dir: Path) -> None:
-    """Write tasks.parquet and machines.json to out_dir from the archives in raw_dir."""
+    """Write tasks.parquet, machines.json and filter_report.json to out_dir."""
     out_dir.mkdir(parents=True, exist_ok=True)
     with _open_csv(raw_dir / "machine_meta.tar.gz") as csv:
         machines = read_machine_capacity(csv)
     with _open_csv(raw_dir / "batch_task.tar.gz") as csv:
-        tasks = read_tasks(csv)
+        tasks, report = read_tasks(csv)
     tasks.to_parquet(out_dir / "tasks.parquet", index=False)
     (out_dir / "machines.json").write_text(json.dumps(machines, indent=2) + "\n")
+    (out_dir / "filter_report.json").write_text(json.dumps(asdict(report), indent=2) + "\n")
     log.info("wrote %d tasks and machine capacity to %s", len(tasks), out_dir)

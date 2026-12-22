@@ -14,3 +14,4 @@ lint:
 data:
 	uv run cs data
 	uv run cs fit-synthetic
+	uv run cs summarize-data

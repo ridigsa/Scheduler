@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from clustersched.trace import alibaba, synthetic
+from clustersched.trace import alibaba, summary, synthetic
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -33,6 +33,14 @@ def build_parser() -> argparse.ArgumentParser:
     fit.add_argument("--tasks", type=Path, default=Path("data/processed/tasks.parquet"))
     fit.add_argument("--out", type=Path, default=Path("configs/synthetic.yaml"))
     fit.set_defaults(run=run_fit_synthetic)
+
+    summarize = commands.add_parser(
+        "summarize-data", help="write results/data_summary.md and the arrivals plot"
+    )
+    summarize.add_argument("--processed-dir", type=Path, default=Path("data/processed"))
+    summarize.add_argument("--split", type=Path, default=Path("configs/split.yaml"))
+    summarize.add_argument("--results-dir", type=Path, default=Path("results"))
+    summarize.set_defaults(run=run_summarize_data)
     return parser
 
 
@@ -45,6 +53,10 @@ def run_fit_synthetic(args: argparse.Namespace) -> None:
     columns = ["arrival", "duration", "cpu", "mem", "instance_num"]
     tasks = pd.read_parquet(args.tasks, columns=columns)
     synthetic.save_params(synthetic.fit(tasks), args.out)
+
+
+def run_summarize_data(args: argparse.Namespace) -> None:
+    summary.write_summary(args.processed_dir, args.split, args.results_dir)
 
 
 def main(argv: list[str] | None = None) -> int:
