@@ -3,6 +3,7 @@
 import json
 import platform
 import time
+from collections.abc import Collection
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -42,7 +43,7 @@ class StrictFirstFit(Scheduler):
 
     name = "strict first-fit"
 
-    def schedule(self, now: float, pending: list[Job], cluster: Cluster) -> list[Placement]:
+    def schedule(self, now: float, pending: Collection[Job], cluster: Cluster) -> list[Placement]:
         free_cpu, free_mem = cluster.free_cpu.copy(), cluster.free_mem.copy()
         placements = []
         for job in pending:

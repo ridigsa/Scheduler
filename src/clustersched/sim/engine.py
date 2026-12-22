@@ -60,8 +60,10 @@ def simulate(jobs: list[Job], cluster: Cluster, scheduler: Scheduler) -> SimResu
         if not pending:
             continue
 
+        # Pass a view, not a copy: copying a queue of tens of thousands of jobs on every call
+        # was most of the run time on a congested day (see the git history of sim_perf.md).
         began = time.perf_counter()
-        placements = scheduler.schedule(now, list(pending.values()), cluster)
+        placements = scheduler.schedule(now, pending.values(), cluster)
         decision_seconds.append(time.perf_counter() - began)
 
         for placement in placements:

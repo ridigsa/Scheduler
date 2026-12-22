@@ -1,4 +1,4 @@
-from collections.abc import Callable
+from collections.abc import Callable, Collection, Iterable
 
 import numpy as np
 import numpy.typing as npt
@@ -13,7 +13,7 @@ def job(job_id: int, arrival: float, duration: float, cpu: float, mem: float = 0
 
 
 def place_greedily(
-    order: list[Job], cluster: Cluster, choose: Callable[[npt.NDArray[np.intp]], int]
+    order: Iterable[Job], cluster: Cluster, choose: Callable[[npt.NDArray[np.intp]], int]
 ) -> list[Placement]:
     free_cpu, free_mem = cluster.free_cpu.copy(), cluster.free_mem.copy()
     most_cpu, most_mem = free_cpu.max(), free_mem.max()
@@ -40,7 +40,7 @@ class GreedyFirstFit(Scheduler):
 
     name = "greedy"
 
-    def schedule(self, now: float, pending: list[Job], cluster: Cluster) -> list[Placement]:
+    def schedule(self, now: float, pending: Collection[Job], cluster: Cluster) -> list[Placement]:
         return place_greedily(pending, cluster, lambda fits: int(fits[0]))
 
 
@@ -56,6 +56,7 @@ class RandomValid(Scheduler):
     def reset(self) -> None:
         self.rng = np.random.default_rng(self.seed)
 
-    def schedule(self, now: float, pending: list[Job], cluster: Cluster) -> list[Placement]:
-        order = [pending[i] for i in self.rng.permutation(len(pending))]
+    def schedule(self, now: float, pending: Collection[Job], cluster: Cluster) -> list[Placement]:
+        queue = list(pending)
+        order = [queue[i] for i in self.rng.permutation(len(queue))]
         return place_greedily(order, cluster, lambda fits: int(self.rng.choice(fits)))

@@ -6,5 +6,5 @@ Machine: Intel64 Family 6 Model 186 Stepping 2, GenuineIntel, Python 3.11.15, Wi
 
 | Slice | Cap | Jobs | Simulated hours | Scheduler calls | Wall s | Events/s | Time in scheduler |
 |---|---|---|---|---|---|---|---|
-| one hour (day 6, 12:00) | 10 | 228,833 | 11.7 | 5,319 | 3.3 | 139,756 | 48% |
-| one day (day 6) | 1 | 2,041,794 | 54.4 | 251,170 | 124.4 | 32,823 | 84% |
+| one hour (day 6, 12:00) | 10 | 228,833 | 11.7 | 5,319 | 3.2 | 141,231 | 48% |
+| one day (day 6) | 1 | 2,041,794 | 54.4 | 251,170 | 37.6 | 108,603 | 56% |

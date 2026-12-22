@@ -1,3 +1,5 @@
+from collections.abc import Collection
+
 import pytest
 from sim_helpers import GreedyFirstFit, job
 
@@ -15,7 +17,7 @@ class Fixed(Scheduler):
     def __init__(self, placements: list[Placement]) -> None:
         self.placements = placements
 
-    def schedule(self, now: float, pending: list[Job], cluster: Cluster) -> list[Placement]:
+    def schedule(self, now: float, pending: Collection[Job], cluster: Cluster) -> list[Placement]:
         return self.placements
 
 
@@ -27,7 +29,7 @@ class Counting(GreedyFirstFit):
     def reset(self) -> None:
         self.resets += 1
 
-    def schedule(self, now: float, pending: list[Job], cluster: Cluster) -> list[Placement]:
+    def schedule(self, now: float, pending: Collection[Job], cluster: Cluster) -> list[Placement]:
         self.calls += 1
         return super().schedule(now, pending, cluster)
 
