@@ -1,0 +1,5 @@
+# Day index = arrival // 86400. Days 0 and 8 of the trace window are almost empty, so only the
+# seven full days 1 to 7 are used. Splits follow time order so no model sees the future.
+train: [1, 2, 3, 4]
+validation: [5]
+test: [6, 7]
