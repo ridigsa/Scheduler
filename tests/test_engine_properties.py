@@ -1,3 +1,4 @@
+from collections.abc import Callable
 from pathlib import Path
 
 import pandas as pd
@@ -6,6 +7,8 @@ from hypothesis import given, settings
 from hypothesis import strategies as st
 from sim_helpers import RandomValid
 
+from clustersched.schedulers.base import Scheduler
+from clustersched.schedulers.fifo_first_fit import FifoFirstFit
 from clustersched.sim.cluster import Cluster
 from clustersched.sim.engine import simulate
 from clustersched.sim.job import Job, jobs_from_frame
@@ -14,6 +17,12 @@ from clustersched.trace import slicing, synthetic
 MACHINE_CPU = 4.0
 MACHINE_MEM = 1.0
 TOLERANCE = 1e-6
+
+# Every scheduler, given a seed for the ones that use randomness, must keep the invariants.
+SCHEDULERS: dict[str, Callable[[int], Scheduler]] = {
+    "random valid": RandomValid,
+    "FIFO first-fit": lambda seed: FifoFirstFit(),
+}
 
 
 @st.composite
@@ -40,17 +49,18 @@ def assert_capacity_never_exceeded(records: pd.DataFrame) -> None:
             assert running["mem"].sum() <= MACHINE_MEM + TOLERANCE
 
 
+@pytest.mark.parametrize("make_scheduler", SCHEDULERS.values(), ids=SCHEDULERS.keys())
 @settings(max_examples=200, deadline=None)
 @given(
     jobs=workloads(),
     n_machines=st.integers(min_value=1, max_value=4),
     seed=st.integers(min_value=0, max_value=1000),
 )
-def test_random_valid_scheduler_keeps_every_invariant(
-    jobs: list[Job], n_machines: int, seed: int
+def test_scheduler_keeps_every_invariant(
+    make_scheduler: Callable[[int], Scheduler], jobs: list[Job], n_machines: int, seed: int
 ) -> None:
     cluster = Cluster(n_machines, MACHINE_CPU, MACHINE_MEM)
-    records = simulate(jobs, cluster, RandomValid(seed)).records
+    records = simulate(jobs, cluster, make_scheduler(seed)).records
 
     assert sorted(records["job_id"]) == [job.job_id for job in jobs]
     assert records["machine"].between(0, n_machines - 1).all()
