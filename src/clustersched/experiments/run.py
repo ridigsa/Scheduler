@@ -86,14 +86,21 @@ def load_config(path: Path, **overrides: Any) -> RunConfig:
 
 
 def sample_slice_start(test_days: list[int], slice_hours: float, seed: int) -> int:
-    """A whole-hour trace time at which a slice of slice_hours fits inside the test days."""
+    """Start of the seed's slice: one of the back-to-back slice_hours slices of the test days."""
+    # Seeds must not share jobs. Drawing a start per seed let two seeds land on the same or
+    # overlapping hours, which makes them look more alike than independent samples and narrows
+    # the confidence bands for no reason.
     days = sorted(test_days)
     if days != list(range(days[0], days[-1] + 1)):
         raise ValueError("test days must be consecutive")
-    latest = int(((days[-1] + 1 - days[0]) * DAY - slice_hours * HOUR) // HOUR)
-    if latest < 0:
+    n_slices = int((days[-1] + 1 - days[0]) * DAY // (slice_hours * HOUR))
+    if n_slices < 1:
         raise ValueError("the slice is longer than the test days")
-    return days[0] * DAY + int(np.random.default_rng(seed).integers(0, latest + 1)) * HOUR
+    if not 0 <= seed < n_slices:
+        raise ValueError(f"seed must be in [0, {n_slices}): the test days hold {n_slices} slices")
+    # Fixed so a seed always means the same slice; shuffled so low seeds are not all one day.
+    order = np.random.default_rng(0).permutation(n_slices)
+    return days[0] * DAY + int(order[seed] * slice_hours * HOUR)
 
 
 def build_jobs(

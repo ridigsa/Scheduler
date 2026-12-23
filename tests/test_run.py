@@ -2,7 +2,6 @@ import json
 from dataclasses import asdict, replace
 from pathlib import Path
 
-import numpy as np
 import pandas as pd
 import pytest
 
@@ -14,7 +13,6 @@ from clustersched.experiments.run import (
     run,
     sample_slice_start,
 )
-from clustersched.trace import synthetic
 from clustersched.trace.slicing import DAY
 
 CONFIGS = Path(__file__).parents[1] / "configs"
@@ -31,25 +29,12 @@ BASE = RunConfig(
 )
 
 
-@pytest.fixture
-def processed_dir(tmp_path: Path) -> Path:
-    # Synthetic tasks spread over the two test days, about 60 an hour.
-    tasks = synthetic.generate(synthetic.load_params(CONFIGS / "synthetic.yaml"), 3000, seed=4)
-    rng = np.random.default_rng(4)
-    tasks["arrival"] = np.sort(rng.integers(6 * DAY, 8 * DAY, len(tasks)))
-    processed = tmp_path / "processed"
-    processed.mkdir()
-    tasks.to_parquet(processed / "tasks.parquet", index=False)
-    (processed / "machines.json").write_text(json.dumps({"count": 4034, "cpu": 96.0, "mem": 1.0}))
-    return processed
-
-
-def test_slice_start_is_a_whole_hour_inside_the_test_days_and_fixed_by_seed() -> None:
-    starts = [sample_slice_start([6, 7], 6.0, seed) for seed in range(30)]
-    assert all(start % 3600 == 0 for start in starts)
-    assert all(6 * DAY <= start <= 8 * DAY - 6 * 3600 for start in starts)
-    assert starts == [sample_slice_start([6, 7], 6.0, seed) for seed in range(30)]
-    assert len(set(starts)) > 1
+def test_seeds_pick_distinct_back_to_back_slices_of_the_test_days() -> None:
+    starts = [sample_slice_start([6, 7], 6.0, seed) for seed in range(8)]
+    assert sorted(starts) == [6 * DAY + hour * 3600 for hour in range(0, 48, 6)]
+    assert starts == [sample_slice_start([6, 7], 6.0, seed) for seed in range(8)]
+    # Low seeds are spread over both days, not all on day 6.
+    assert {start // DAY for start in starts[:3]} == {6, 7}
 
 
 def test_slice_needs_consecutive_test_days_that_are_long_enough() -> None:
@@ -57,6 +42,8 @@ def test_slice_needs_consecutive_test_days_that_are_long_enough() -> None:
         sample_slice_start([6, 8], 6.0, seed=0)
     with pytest.raises(ValueError, match="longer"):
         sample_slice_start([6, 7], 49.0, seed=0)
+    with pytest.raises(ValueError, match="hold 8 slices"):
+        sample_slice_start([6, 7], 6.0, seed=8)
 
 
 def test_warmup_jobs_are_simulated_but_not_measured(processed_dir: Path, tmp_path: Path) -> None:

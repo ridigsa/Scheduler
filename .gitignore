@@ -1,7 +1,7 @@
 # Raw and processed trace data is several GB; scripts regenerate it.
 data/
 
-# Per-run job records are large; the summary files next to them are committed.
+# Per-run job records are large; results/sweep.parquet gathers every run's summary and is committed.
 results/runs/
 
 .venv/

@@ -1,0 +1,9 @@
+# The load sweep run by `cs sweep`: every scheduler at every load and seed, with everything else
+# from run.yaml. The build plan's full grid is loads 0.5, 0.6, 0.7, 0.8, 0.9, 0.95 and seeds 0 to 4;
+# this smaller one keeps the sweep short enough for a laptop. Runs already on disk are skipped, so
+# adding loads or seeds later only runs the new ones.
+schedulers: [fifo-first-fit, best-fit, sjf-oracle, easy-oracle, tetris-oracle]
+loads: [0.5, 0.7, 0.9, 0.95]
+seeds: [0, 1, 2]
+# Runs at once, each in its own process holding one slice in memory.
+workers: 2

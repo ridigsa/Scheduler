@@ -2,12 +2,13 @@
 
 import argparse
 import logging
+from dataclasses import replace
 from importlib.metadata import version
 from pathlib import Path
 
 import pandas as pd
 
-from clustersched.experiments import run
+from clustersched.experiments import run, sweep
 from clustersched.sim import perf
 from clustersched.trace import alibaba, summary, synthetic
 
@@ -62,6 +63,18 @@ def build_parser() -> argparse.ArgumentParser:
     one_run.add_argument("--split", type=Path, default=Path("configs/split.yaml"))
     one_run.add_argument("--out-dir", type=Path, default=Path("results/runs"))
     one_run.set_defaults(run=run_one)
+
+    load_sweep = commands.add_parser(
+        "sweep", help="run every scheduler, load and seed and write results/sweep.parquet"
+    )
+    load_sweep.add_argument("--config", type=Path, default=Path("configs/run.yaml"))
+    load_sweep.add_argument("--sweep", type=Path, default=Path("configs/sweep.yaml"))
+    load_sweep.add_argument("--workers", type=int, help="runs at once, replacing the sweep's")
+    load_sweep.add_argument("--processed-dir", type=Path, default=Path("data/processed"))
+    load_sweep.add_argument("--split", type=Path, default=Path("configs/split.yaml"))
+    load_sweep.add_argument("--runs-dir", type=Path, default=Path("results/runs"))
+    load_sweep.add_argument("--out", type=Path, default=Path("results/sweep.parquet"))
+    load_sweep.set_defaults(run=run_sweep)
     return parser
 
 
@@ -89,6 +102,15 @@ def run_one(args: argparse.Namespace) -> None:
         args.config, scheduler=args.scheduler, target_load=args.load, seed=args.seed
     )
     run.run(config, args.processed_dir, args.split, args.out_dir)
+
+
+def run_sweep(args: argparse.Namespace) -> None:
+    grid = sweep.load_sweep(args.sweep)
+    if args.workers is not None:
+        grid = replace(grid, workers=args.workers)
+    sweep.sweep(
+        run.load_config(args.config), grid, args.processed_dir, args.split, args.runs_dir, args.out
+    )
 
 
 def main(argv: list[str] | None = None) -> int:
