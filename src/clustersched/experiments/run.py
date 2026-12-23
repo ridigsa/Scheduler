@@ -15,8 +15,9 @@ import yaml
 from clustersched.schedulers.base import Scheduler
 from clustersched.schedulers.best_fit import BestFit
 from clustersched.schedulers.easy_backfilling import EasyBackfilling
+from clustersched.schedulers.estimator import ORACLE, Estimator
 from clustersched.schedulers.fifo_first_fit import FifoFirstFit
-from clustersched.schedulers.sjf import SjfOracle
+from clustersched.schedulers.sjf import ShortestJobFirst
 from clustersched.schedulers.tetris import Tetris
 from clustersched.sim.cluster import Cluster
 from clustersched.sim.engine import simulate
@@ -28,6 +29,7 @@ log = logging.getLogger(__name__)
 
 HOUR = 3600
 TASK_COLUMNS = ["task_id", "arrival", "duration", "cpu", "mem", "instance_num"]
+PREDICTIONS = "predicted_duration.parquet"
 
 
 @dataclass(frozen=True)
@@ -70,12 +72,16 @@ class RunConfig:
         return f"{self.scheduler}_load{self.target_load:g}_seed{self.seed}"
 
 
-SCHEDULERS: dict[str, Callable[[RunConfig], Scheduler]] = {
-    "fifo-first-fit": lambda config: FifoFirstFit(),
-    "best-fit": lambda config: BestFit(),
-    "sjf-oracle": lambda config: SjfOracle(),
-    "easy-oracle": lambda config: EasyBackfilling(),
-    "tetris-oracle": lambda config: Tetris(srt_weight=config.tetris_srt_weight),
+# Each factory gets the config and a function that loads the duration model's predictions for
+# the run's jobs; only the predicted schedulers call it, so the others need no prediction file.
+SCHEDULERS: dict[str, Callable[[RunConfig, Callable[[], Estimator]], Scheduler]] = {
+    "fifo-first-fit": lambda config, predicted: FifoFirstFit(),
+    "best-fit": lambda config, predicted: BestFit(),
+    "sjf-oracle": lambda config, predicted: ShortestJobFirst(ORACLE),
+    "sjf-predicted": lambda config, predicted: ShortestJobFirst(predicted()),
+    "easy-oracle": lambda config, predicted: EasyBackfilling(ORACLE),
+    "easy-predicted": lambda config, predicted: EasyBackfilling(predicted()),
+    "tetris-oracle": lambda config, predicted: Tetris(srt_weight=config.tetris_srt_weight),
 }
 
 
@@ -120,6 +126,25 @@ def build_jobs(
     return scaled, float(scaled.loc[measured, "arrival"].min())
 
 
+def predicted_estimator(jobs: pd.DataFrame, processed_dir: Path) -> Estimator:
+    """Estimator that returns the duration model's prediction for each job's task."""
+    path = processed_dir / PREDICTIONS
+    if not path.exists():
+        raise FileNotFoundError(f"{path} is missing; cs predict-durations writes it")
+    task_id = jobs["task_id"]
+    predictions = pd.read_parquet(
+        path, filters=[("task_id", ">=", int(task_id.min())), ("task_id", "<=", int(task_id.max()))]
+    )
+    per_job = task_id.map(predictions.set_index("task_id")["predicted_duration"])
+    if per_job.isna().any():
+        raise ValueError(f"{path} has no prediction for {int(per_job.isna().sum())} of the jobs")
+    # A list indexed by job_id is the cheapest lookup; schedulers ask for estimates constantly.
+    estimates = [0.0] * len(jobs)
+    for job_id, estimate in zip(jobs["job_id"], per_job, strict=True):
+        estimates[int(job_id)] = float(estimate)
+    return Estimator("predicted", lambda job: estimates[job.job_id])
+
+
 def run(config: RunConfig, processed_dir: Path, split_path: Path, out_dir: Path) -> dict[str, Any]:
     """Simulate one run, write records.parquet and summary.json, and return the summary row."""
     machines = json.loads((processed_dir / "machines.json").read_text())
@@ -133,7 +158,9 @@ def run(config: RunConfig, processed_dir: Path, split_path: Path, out_dir: Path)
         filters=[("arrival", ">=", start), ("arrival", "<", end)],
     )
     frame, measure_from = build_jobs(tasks, config, start, machines["cpu"], machines["mem"])
-    scheduler = SCHEDULERS[config.scheduler](config)
+    scheduler = SCHEDULERS[config.scheduler](
+        config, lambda: predicted_estimator(frame, processed_dir)
+    )
 
     began = time.perf_counter()
     result = simulate(

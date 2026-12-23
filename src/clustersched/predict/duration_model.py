@@ -43,6 +43,7 @@ class Part:
     """Features and log durations of the tasks in one split."""
 
     days: list[int]
+    task_id: npt.NDArray[np.int64]
     features: pd.DataFrame
     log_duration: FloatArray
 
@@ -78,15 +79,20 @@ def load_parts(processed_dir: Path, split_path: Path) -> dict[str, Part]:
     """
     # Names as dictionaries: 14M rows share about 4M job names and 0.4M task names.
     tasks = pd.read_parquet(
-        processed_dir / "tasks.parquet", columns=COLUMNS, read_dictionary=["job_name", "task_name"]
+        processed_dir / "tasks.parquet",
+        columns=["task_id", *COLUMNS],
+        read_dictionary=["job_name", "task_name"],
     )
     features = build_features(tasks)
     day = (tasks["arrival"] // DAY).to_numpy()
+    task_id = tasks["task_id"].to_numpy(dtype=np.int64)
     log_duration = np.log(tasks["duration"].to_numpy(dtype=np.float64))
     parts = {}
     for name, days in load_split(split_path).items():
         mask = np.isin(day, days)
-        parts[name] = Part(days, features[mask].reset_index(drop=True), log_duration[mask])
+        parts[name] = Part(
+            days, task_id[mask], features[mask].reset_index(drop=True), log_duration[mask]
+        )
     return parts
 
 
@@ -278,3 +284,17 @@ def train_predictor(
     for row in scores:
         log.info("test %s: MAE %.3f, rank correlation %s", row.predictor, row.mae, _rank(row.rank))
     log.info("wrote %s and %s", model_path, report_path)
+
+
+def predict_durations(
+    processed_dir: Path, split_path: Path, model_path: Path, out_path: Path, threads: int
+) -> None:
+    """Write the saved model's predicted duration, in seconds, for every test-day task."""
+    test = load_parts(processed_dir, split_path)["test"]
+    model = lgb.Booster(model_file=str(model_path))
+    predicted = np.exp(_predict(model, test.features, threads))
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    pd.DataFrame({"task_id": test.task_id, "predicted_duration": predicted}).to_parquet(
+        out_path, index=False
+    )
+    log.info("wrote %d predictions to %s", len(predicted), out_path)

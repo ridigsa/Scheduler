@@ -12,6 +12,7 @@ from clustersched.predict.duration_model import (
     baselines,
     load_parts,
     log_mae,
+    predict_durations,
     rank_correlation,
     train_predictor,
     tune,
@@ -62,7 +63,7 @@ def part(types: list[int], log_duration: list[float], history: list[float] | Non
             "name_history_mean_log": history if history is not None else [math.nan] * n,
         }
     )
-    return Part([1], features, np.array(log_duration))
+    return Part([1], np.arange(n), features, np.array(log_duration))
 
 
 def test_error_and_rank_measures() -> None:
@@ -151,3 +152,19 @@ def test_cli_trains_and_reports(trace: tuple[Path, Path], tmp_path: Path) -> Non
     text = report.read_text(encoding="utf-8")
     assert "Train on day 1 (" in text and "score on day 3 (" in text
     assert (tmp_path / "models" / "duration.txt").exists()
+
+
+def test_predictions_cover_the_test_days_only(trace: tuple[Path, Path], tmp_path: Path) -> None:
+    processed, split = trace
+    model = tmp_path / "model.txt"
+    train_predictor(processed, split, model, tmp_path / "predictor.md", 1, SMALL_GRID, 40)
+    out = tmp_path / "predicted.parquet"
+    predict_durations(processed, split, model, out, 1)
+    predicted = pd.read_parquet(out)
+    tasks = pd.read_parquet(processed / "tasks.parquet")
+    test_ids = tasks.loc[tasks["arrival"] // DAY == 3, "task_id"]
+    assert predicted["task_id"].tolist() == test_ids.tolist()
+    assert (predicted["predicted_duration"] > 0).all()
+    # Short and long named tasks of the same type get clearly different predictions.
+    by_name = predicted.merge(tasks, on="task_id").groupby("task_name")["predicted_duration"]
+    assert by_name.median()["task_long"] > 10 * by_name.median()["task_short"]

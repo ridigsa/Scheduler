@@ -97,6 +97,17 @@ def build_parser() -> argparse.ArgumentParser:
     predictor.add_argument("--report", type=Path, default=Path("results/predictor.md"))
     predictor.add_argument("--threads", type=int, default=6, help="LightGBM threads")
     predictor.set_defaults(run=run_train_predictor)
+
+    predict = commands.add_parser(
+        "predict-durations",
+        help="write the saved model's predicted duration for every test-day task",
+    )
+    predict.add_argument("--processed-dir", type=Path, default=Path("data/processed"))
+    predict.add_argument("--split", type=Path, default=Path("configs/split.yaml"))
+    predict.add_argument("--model", type=Path, default=Path("models/duration_lgbm.txt"))
+    predict.add_argument("--out", type=Path, default=Path("data/processed") / run.PREDICTIONS)
+    predict.add_argument("--threads", type=int, default=6, help="LightGBM threads")
+    predict.set_defaults(run=run_predict_durations)
     return parser
 
 
@@ -142,6 +153,12 @@ def run_plots(args: argparse.Namespace) -> None:
 def run_train_predictor(args: argparse.Namespace) -> None:
     duration_model.train_predictor(
         args.processed_dir, args.split, args.model, args.report, args.threads
+    )
+
+
+def run_predict_durations(args: argparse.Namespace) -> None:
+    duration_model.predict_durations(
+        args.processed_dir, args.split, args.model, args.out, args.threads
     )
 
 

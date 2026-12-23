@@ -14,7 +14,7 @@ from clustersched.schedulers.capacity import FreeCapacity
 from clustersched.schedulers.easy_backfilling import EasyBackfilling
 from clustersched.schedulers.estimator import Estimator
 from clustersched.schedulers.fifo_first_fit import FifoFirstFit
-from clustersched.schedulers.sjf import SjfOracle
+from clustersched.schedulers.sjf import ShortestJobFirst
 from clustersched.schedulers.tetris import Tetris
 from clustersched.sim.cluster import Cluster
 from clustersched.sim.engine import simulate
@@ -30,7 +30,11 @@ SCHEDULERS: dict[str, Callable[[int], Scheduler]] = {
     "random valid": RandomValid,
     "FIFO first-fit": lambda seed: FifoFirstFit(),
     "best-fit": lambda seed: BestFit(),
-    "SJF (oracle)": lambda seed: SjfOracle(),
+    "SJF (oracle)": lambda seed: ShortestJobFirst(),
+    # Estimates that order jobs longest first, the worst a predictor could do.
+    "SJF (reversed estimates)": lambda seed: ShortestJobFirst(
+        Estimator("reversed", lambda job: -job.duration)
+    ),
     "EASY backfilling (oracle)": lambda seed: EasyBackfilling(),
     # Every estimate 1 s: running jobs outlive their estimates, which the oracle never does.
     "EASY backfilling (wrong estimates)": lambda seed: EasyBackfilling(
@@ -113,7 +117,7 @@ class UnfilteredBestFit(Scheduler):
 
 WITH_AND_WITHOUT_FILTER: dict[str, tuple[Callable[[], Scheduler], Callable[[], Scheduler]]] = {
     "best-fit": (BestFit, UnfilteredBestFit),
-    "SJF (oracle)": (SjfOracle, lambda: UnfilteredBestFit(key=lambda job: job.duration)),
+    "SJF (oracle)": (ShortestJobFirst, lambda: UnfilteredBestFit(key=lambda job: job.duration)),
 }
 
 

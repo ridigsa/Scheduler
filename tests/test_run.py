@@ -10,10 +10,12 @@ from clustersched.experiments.run import (
     SCHEDULERS,
     RunConfig,
     load_config,
+    predicted_estimator,
     run,
     sample_slice_start,
 )
-from clustersched.trace.slicing import DAY
+from clustersched.sim.job import jobs_from_frame
+from clustersched.trace.slicing import DAY, expand
 
 CONFIGS = Path(__file__).parents[1] / "configs"
 SPLIT = CONFIGS / "split.yaml"
@@ -98,3 +100,28 @@ def test_cli_run_writes_a_summary(processed_dir: Path, tmp_path: Path) -> None:
     summary = json.loads((tmp_path / "runs/fifo-first-fit_load0.5_seed1/summary.json").read_text())
     assert summary["target_load"] == 0.5
     assert summary["scheduler_name"] == "FIFO first-fit"
+
+
+def test_predicted_estimates_follow_each_job_s_task(processed_dir: Path) -> None:
+    tasks = pd.read_parquet(processed_dir / "tasks.parquet").head(3)
+    jobs = expand(tasks.assign(instance_num=[1, 3, 2]), max_instances=2)
+    estimator = predicted_estimator(jobs, processed_dir)
+    predictions = pd.read_parquet(processed_dir / "predicted_duration.parquet").set_index("task_id")
+    expected = predictions.loc[jobs["task_id"], "predicted_duration"].tolist()
+    assert [estimator.estimate(job) for job in jobs_from_frame(jobs)] == expected
+    assert estimator.name == "predicted"
+
+
+def test_predicted_schedulers_need_the_prediction_file(processed_dir: Path, tmp_path: Path) -> None:
+    (processed_dir / "predicted_duration.parquet").unlink()
+    with pytest.raises(FileNotFoundError, match="cs predict-durations"):
+        run(replace(BASE, scheduler="sjf-predicted"), processed_dir, SPLIT, tmp_path)
+    # Schedulers that do not use predictions still run without the file.
+    assert run(replace(BASE, scheduler="sjf-oracle"), processed_dir, SPLIT, tmp_path)["n_jobs"] > 0
+
+
+def test_a_job_without_a_prediction_is_an_error(processed_dir: Path) -> None:
+    tasks = pd.read_parquet(processed_dir / "tasks.parquet").head(2)
+    jobs = expand(tasks.assign(task_id=[tasks["task_id"].iloc[0], 10**9]), max_instances=1)
+    with pytest.raises(ValueError, match="no prediction for 1 of the jobs"):
+        predicted_estimator(jobs, processed_dir)
