@@ -9,6 +9,7 @@ from pathlib import Path
 import pandas as pd
 
 from clustersched.experiments import plots, run, sweep
+from clustersched.predict import duration_model
 from clustersched.sim import perf
 from clustersched.trace import alibaba, summary, synthetic
 
@@ -86,6 +87,16 @@ def build_parser() -> argparse.ArgumentParser:
         "--cdf-load", type=float, default=0.9, help="target load of the slowdown CDF"
     )
     make_plots.set_defaults(run=run_plots)
+
+    predictor = commands.add_parser(
+        "train-predictor", help="tune and train the duration model and write results/predictor.md"
+    )
+    predictor.add_argument("--processed-dir", type=Path, default=Path("data/processed"))
+    predictor.add_argument("--split", type=Path, default=Path("configs/split.yaml"))
+    predictor.add_argument("--model", type=Path, default=Path("models/duration_lgbm.txt"))
+    predictor.add_argument("--report", type=Path, default=Path("results/predictor.md"))
+    predictor.add_argument("--threads", type=int, default=6, help="LightGBM threads")
+    predictor.set_defaults(run=run_train_predictor)
     return parser
 
 
@@ -126,6 +137,12 @@ def run_sweep(args: argparse.Namespace) -> None:
 
 def run_plots(args: argparse.Namespace) -> None:
     plots.make_plots(args.sweep, args.runs_dir, args.out_dir, args.cdf_load)
+
+
+def run_train_predictor(args: argparse.Namespace) -> None:
+    duration_model.train_predictor(
+        args.processed_dir, args.split, args.model, args.report, args.threads
+    )
 
 
 def main(argv: list[str] | None = None) -> int:
