@@ -1,4 +1,4 @@
-.PHONY: setup test lint data
+.PHONY: setup test lint data experiments plots
 
 setup:
 	uv sync --locked
@@ -15,3 +15,12 @@ data:
 	uv run cs data
 	uv run cs fit-synthetic
 	uv run cs summarize-data
+
+# Resumes: runs already in results/runs for the same config and slice are kept, so an
+# interrupted sweep picks up where it stopped. Delete results/runs to start over.
+experiments:
+	uv run cs sweep
+
+# Needs results/runs from experiments: the slowdown CDF reads every job's record.
+plots:
+	uv run cs plots
