@@ -12,6 +12,7 @@ dependencies = [
     "pandas>=3.1.2",
     "pyarrow>=27.0.0",
     "pyyaml>=6.0.5",
+    "scipy>=1.17",
     "torch>=2.16.0",
 ]
 
@@ -45,6 +46,11 @@ select = ["E", "F", "W", "I", "B", "UP"]
 python_version = "3.11"
 strict = true
 files = ["src"]
+
+# scipy ships no type information; only its t distribution is used.
+[[tool.mypy.overrides]]
+module = ["scipy", "scipy.*"]
+ignore_missing_imports = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

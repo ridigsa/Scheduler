@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from clustersched.experiments import run, sweep
+from clustersched.experiments import plots, run, sweep
 from clustersched.sim import perf
 from clustersched.trace import alibaba, summary, synthetic
 
@@ -75,6 +75,17 @@ def build_parser() -> argparse.ArgumentParser:
     load_sweep.add_argument("--runs-dir", type=Path, default=Path("results/runs"))
     load_sweep.add_argument("--out", type=Path, default=Path("results/sweep.parquet"))
     load_sweep.set_defaults(run=run_sweep)
+
+    make_plots = commands.add_parser(
+        "plots", help="draw the sweep figures and write results/sweep_results.md"
+    )
+    make_plots.add_argument("--sweep", type=Path, default=Path("results/sweep.parquet"))
+    make_plots.add_argument("--runs-dir", type=Path, default=Path("results/runs"))
+    make_plots.add_argument("--out-dir", type=Path, default=Path("results"))
+    make_plots.add_argument(
+        "--cdf-load", type=float, default=0.9, help="target load of the slowdown CDF"
+    )
+    make_plots.set_defaults(run=run_plots)
     return parser
 
 
@@ -111,6 +122,10 @@ def run_sweep(args: argparse.Namespace) -> None:
     sweep.sweep(
         run.load_config(args.config), grid, args.processed_dir, args.split, args.runs_dir, args.out
     )
+
+
+def run_plots(args: argparse.Namespace) -> None:
+    plots.make_plots(args.sweep, args.runs_dir, args.out_dir, args.cdf_load)
 
 
 def main(argv: list[str] | None = None) -> int:
