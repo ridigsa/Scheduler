@@ -7,7 +7,8 @@ import pandas as pd
 import pytest
 
 from clustersched.cli import main
-from clustersched.experiments.run import RunConfig
+from clustersched.experiments.plots import SERIES
+from clustersched.experiments.run import SCHEDULERS, RunConfig
 from clustersched.experiments.sweep import SweepConfig, load_sweep, plan_runs, sweep
 
 CONFIGS = Path(__file__).parents[1] / "configs"
@@ -106,7 +107,9 @@ def test_sweep_config_is_checked_and_the_committed_one_loads() -> None:
         SweepConfig.from_dict({"schedulers": [], "loads": [0.5], "seeds": [0], "workers": 0})
     committed = load_sweep(CONFIGS / "sweep.yaml")
     assert committed.workers >= 1
-    assert len(committed.schedulers) == 5
+    # The committed sweep runs every scheduler, and the plots have a colour for each.
+    assert set(committed.schedulers) == set(SCHEDULERS)
+    assert set(committed.schedulers) <= set(SERIES)
 
 
 def test_cli_sweep(processed_dir: Path, tmp_path: Path) -> None:

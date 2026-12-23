@@ -147,3 +147,17 @@ def test_cli_writes_three_figures_and_the_table(
     table = (figures / "sweep_results.md").read_text(encoding="utf-8")
     assert "8 runs, 2 schedulers, target loads 0.5, 0.9, seeds 1, 2" in table
     assert "## Every metric at target load 0.9" in table
+
+
+def test_table_reports_the_share_of_the_oracle_gain_kept() -> None:
+    values = {
+        (s, 0.9, seed): v
+        for s, v in (("fifo-first-fit", 100.0), ("sjf-oracle", 60.0), ("sjf-predicted", 70.0))
+        for seed in (0, 1)
+    }
+    table = results_table(summary_rows(values), detail_load=0.9)
+    # FIFO 100 s, oracle 60 s, predicted 70 s: the predicted version keeps 30 of the 40 s.
+    assert "## Share of the oracle's gain kept" in table
+    assert "| sjf-predicted | 75% |" in table
+    del values[("sjf-predicted", 0.9, 0)], values[("sjf-predicted", 0.9, 1)]
+    assert "gain kept" not in results_table(summary_rows(values), detail_load=0.9)

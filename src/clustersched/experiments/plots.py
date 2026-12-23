@@ -21,16 +21,21 @@ log = logging.getLogger(__name__)
 LEVEL = 0.95
 INK = "#191919"
 # Colour and marker stay with the scheduler in every figure, so a colour always means the same
-# scheduler. Schedulers are listed by mean JCT at high load: lines that run close together then
-# get the palette's most distinct neighbouring colours, and the marker is a second cue for
-# readers who cannot tell the colours apart.
+# scheduler. Schedulers are listed roughly by mean JCT at high load, each predicted one next to
+# its oracle: lines that run close together then get distinct neighbouring colours (this order
+# passes the colour-blind checks for neighbours), and the marker is a second cue.
 SERIES: dict[str, tuple[str, str]] = {
-    "sjf-oracle": ("#257de0", "o"),
     "tetris-oracle": ("#f47230", "s"),
+    "sjf-oracle": ("#257de0", "o"),
+    "sjf-predicted": ("#008a17", "P"),
     "best-fit": ("#00b894", "^"),
+    "easy-predicted": ("#6a4ce2", "X"),
     "easy-oracle": ("#f2a600", "D"),
     "fifo-first-fit": ("#ee7fac", "v"),
 }
+# Each predicted scheduler and the oracle version it imitates, compared against FIFO.
+PREDICTED_PAIRS = {"sjf-predicted": "sjf-oracle", "easy-predicted": "easy-oracle"}
+BASELINE = "fifo-first-fit"
 LINE_WIDTH = 1.5
 MARKER_SIZE = 6.0
 BAND_ALPHA = 0.1
@@ -277,6 +282,25 @@ def _by_load(sweep: pd.DataFrame, metric: str, with_interval: bool) -> str:
     return _table(["Scheduler"] + [f"load {load:g}" for load in loads], rows)
 
 
+def _oracle_gain_kept(sweep: pd.DataFrame) -> str | None:
+    present = set(sweep["scheduler"])
+    pairs = [(p, o) for p, o in PREDICTED_PAIRS.items() if {p, o, BASELINE} <= present]
+    if not pairs:
+        return None
+    means = sweep.groupby(["scheduler", "target_load"])["mean_jct"].mean()
+    names = _display_names(sweep)
+    loads = sorted(sweep["target_load"].unique())
+    rows = []
+    for predicted, oracle in pairs:
+        cells = [names[predicted]]
+        for load in loads:
+            gain = means[(BASELINE, load)] - means[(oracle, load)]
+            kept = means[(BASELINE, load)] - means[(predicted, load)]
+            cells.append(f"{kept / gain:.0%}" if gain > 0 else "n/a")
+        rows.append(cells)
+    return _table(["Scheduler", *(f"load {load:g}" for load in loads)], rows)
+
+
 def results_table(sweep: pd.DataFrame, detail_load: float) -> str:
     """Markdown tables of the sweep: key metrics against load, and every metric at one load."""
     seeds = sorted(sweep["seed"].unique())
@@ -291,6 +315,18 @@ def results_table(sweep: pd.DataFrame, detail_load: float) -> str:
         for s in _schedulers(at_load)
     ]
     achieved = sweep.groupby("target_load")["cpu_utilization"].mean()
+    kept = _oracle_gain_kept(sweep)
+    kept_section = (
+        []
+        if kept is None
+        else [
+            "## Share of the oracle's gain kept with predicted durations",
+            "(FIFO mean JCT minus the predicted version's) divided by (FIFO minus the oracle "
+            "version's), using means over seeds. Above 100% means the predicted version beat its "
+            "oracle on mean JCT.",
+            kept,
+        ]
+    )
 
     sections = [
         "# Sweep results",
@@ -302,11 +338,15 @@ def results_table(sweep: pd.DataFrame, detail_load: float) -> str:
         f"(n = {len(seeds)}, t = {t:.2f}), so it shows how much results change between slices.",
         "## Mean job completion time (s)",
         _by_load(sweep, "mean_jct", with_interval=True),
+        *kept_section,
         "## Mean wait (s)",
         _by_load(sweep, "mean_wait", with_interval=True),
         "## p95 bounded slowdown",
         _by_load(sweep, "p95_slowdown", with_interval=True),
         f"## Every metric at target load {detail_load:g} (mean over seeds)",
+        "Decision times are wall-clock times on the machine that ran the sweep. Runs made at "
+        "different times or power states (battery or mains) can differ by a few times, so compare "
+        "decision times only by order of magnitude.",
         _table(["Scheduler", *AT_LOAD_COLUMNS.values()], detail),
         "## Target load and achieved CPU utilisation",
         "Achieved utilisation counts busy time inside the measured window only; work of jobs "
