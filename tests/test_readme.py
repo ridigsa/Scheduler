@@ -21,6 +21,16 @@ def test_readme_jct_table_is_the_generated_one() -> None:
     )
 
 
+def test_readme_steps_match_make_reproduce() -> None:
+    # The README says make reproduce runs its listed steps in order, except the tests.
+    makefile = (ROOT / "Makefile").read_text(encoding="utf-8")
+    listed = re.findall(r"^make (\w+)", README, flags=re.MULTILINE)
+    targets = re.findall(r"^(\w+):", makefile, flags=re.MULTILINE)
+    recipe = makefile[makefile.index("\nreproduce:") :]
+    assert set(listed) <= set(targets)
+    assert re.findall(r"\$\(MAKE\) (\w+)", recipe) == [step for step in listed if step != "test"]
+
+
 def test_every_local_link_in_the_readme_exists() -> None:
     targets = re.findall(r"\]\(([^)\s]+)\)", README)
     local = [target for target in targets if not target.startswith(("http://", "https://"))]

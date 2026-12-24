@@ -29,3 +29,16 @@ jobs:
 
       - name: Test
         run: uv run pytest
+
+  # The image isn't built anywhere else, so this is where a missing system library or a broken
+  # install inside it shows up. The full make reproduce takes hours, so only the tests run here.
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Build image
+        run: docker build -t cluster-sched .
+
+      - name: Test inside the image
+        run: docker run --rm cluster-sched make test

@@ -1,4 +1,4 @@
-.PHONY: setup test lint data predictor experiments plots bound
+.PHONY: setup test lint data predictor perf experiments plots bound reproduce
 
 setup:
 	uv sync --locked
@@ -21,6 +21,10 @@ predictor:
 	uv run cs train-predictor
 	uv run cs predict-durations
 
+# Wall times depend on the machine, so results/sim_perf.md records which one it ran on.
+perf:
+	uv run cs sim-perf
+
 # Resumes: runs already in results/runs for the same config and slice are kept, so an
 # interrupted sweep picks up where it stopped. Delete results/runs to start over.
 experiments:
@@ -34,3 +38,13 @@ plots:
 # search each (configs/optimality_gap.yaml). The predicted schedulers need make predictor.
 bound:
 	uv run cs optimality-gap
+
+# Each stage needs the one before it, so they run one after another even under make -j.
+reproduce:
+	$(MAKE) setup
+	$(MAKE) data
+	$(MAKE) predictor
+	$(MAKE) perf
+	$(MAKE) experiments
+	$(MAKE) bound
+	$(MAKE) plots

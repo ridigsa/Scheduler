@@ -144,18 +144,38 @@ dependencies. On Windows I used `mingw32-make`; each target is one or two `uv ru
 commands, so you can also run them directly. The data, job records and model take about 1 GB of
 disk.
 
+`make reproduce` runs every step below in order, except the tests.
+
 ```
 make setup        # install the locked environment
 make data         # download batch_task and machine_meta (SHA-256 checked), build data/processed
 make predictor    # train the duration model, write predicted durations for the test days
-make experiments  # the load sweep; resumes if stopped; takes hours on a laptop
+make perf         # simulator throughput, results/sim_perf.md
+make experiments  # the load sweep; resumes if stopped
 make bound        # every scheduler against the CP-SAT bound on small instances
 make plots        # figures and results/sweep_results.md
 make test         # the test suite; make lint runs ruff and mypy
 ```
 
+The sweep is the slow part. Its 84 runs add up to about 25 hours on my laptop, so about 12 hours
+with the 2 workers set in `configs/sweep.yaml`. The predictor took about 15 minutes and the bound
+about 8.
+
 Run settings live in `configs/`: `run.yaml` for one run, `sweep.yaml` for the grid,
 `optimality_gap.yaml` for the bound, `split.yaml` for the day split.
+
+### With Docker
+
+The `Dockerfile` installs the same locked environment on Linux and runs `make reproduce`. Mount
+`results/` to keep what it writes and `data/` to skip the download on a second run:
+
+```
+docker build -t cluster-sched .
+docker run --rm -v "${PWD}/data:/app/data" -v "${PWD}/results:/app/results" cluster-sched
+```
+
+I have not run the image myself because Docker is not installed on my laptop. CI builds it and
+runs the test suite inside it.
 
 ## References
 

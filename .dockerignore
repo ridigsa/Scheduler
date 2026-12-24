@@ -1,0 +1,12 @@
+# The image is built from the source, configs and committed results; data, models and per-run
+# records are made inside it, and a host .venv would not run on Linux anyway.
+.git
+.venv
+data
+models
+results/runs
+.hypothesis
+.mypy_cache
+.pytest_cache
+.ruff_cache
+**/__pycache__
