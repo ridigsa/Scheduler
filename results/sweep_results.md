@@ -63,6 +63,34 @@ Decision times are wall-clock times on the machine that ran the sweep. Runs made
 | EASY backfilling (oracle) | 219 | 998 | 149 | 9.52 | 61.7 | 0.73 | 0.44 | 0.82 | 17.2 |
 | FIFO first-fit | 250 | 1077 | 180 | 11.4 | 68.0 | 0.73 | 0.47 | 0.06 | 0.73 |
 
+## Mean job completion time (s) on each slice at target load 0.9
+
+The ± in the tables above mixes how much busier one slice is than another with how the schedulers compare. This table shows each slice apart, so they can be compared slice by slice.
+
+| Scheduler | seed 0 (day 6, 12:00) | seed 1 (day 7, 00:00) | seed 2 (day 6, 18:00) |
+|---|---|---|---|
+| Tetris (oracle) | 81.8 | 149 | 62.5 |
+| SJF (oracle) | 81.8 | 147 | 62.3 |
+| SJF (predicted) | 81.9 | 180 | 69.1 |
+| best-fit | 81.9 | 408 | 82.4 |
+| EASY backfilling (predicted) | 82.0 | 415 | 82.3 |
+| EASY backfilling (oracle) | 82.0 | 447 | 129 |
+| FIFO first-fit | 82.1 | 498 | 169 |
+
+## Longest waits at target load 0.9
+
+Waits of every measured job, pooled over seeds. A mean hides starvation: a scheduler can keep the average wait short and still hold a few jobs back for a long time.
+
+| Scheduler | p99.9 wait (s) | longest wait (s) |
+|---|---|---|
+| Tetris (oracle) | 4280 | 5794 |
+| SJF (oracle) | 4258 | 5778 |
+| SJF (predicted) | 5814 | 6208 |
+| best-fit | 3000 | 3079 |
+| EASY backfilling (predicted) | 3040 | 3124 |
+| EASY backfilling (oracle) | 2815 | 2854 |
+| FIFO first-fit | 2857 | 2879 |
+
 ## Target load and achieved CPU utilisation
 
 Achieved utilisation counts busy time inside the measured window only; work of jobs that run past the window's end is offered but not counted.

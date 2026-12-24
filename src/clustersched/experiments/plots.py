@@ -12,8 +12,9 @@ from matplotlib.lines import Line2D
 from matplotlib.ticker import FixedLocator, NullLocator, PercentFormatter, ScalarFormatter
 from scipy import stats
 
-from clustersched.experiments.run import RunConfig
+from clustersched.experiments.run import HOUR, RunConfig
 from clustersched.sim.metrics import add_job_metrics
+from clustersched.trace.slicing import DAY
 from clustersched.trace.summary import AXIS, GRID, MUTED_INK
 
 log = logging.getLogger(__name__)
@@ -183,14 +184,15 @@ def _records_path(row: pd.Series, runs_dir: Path) -> Path:
     return runs_dir / config.run_id / "records.parquet"
 
 
-def pooled_slowdowns(sweep: pd.DataFrame, runs_dir: Path, load: float) -> dict[str, np.ndarray]:
-    """Sorted bounded slowdowns of every measured job at load, pooled over seeds."""
+def _measured_records(
+    sweep: pd.DataFrame, runs_dir: Path, load: float
+) -> dict[str, list[pd.DataFrame]]:
     at_load = sweep[np.isclose(sweep["target_load"], load)]
     if at_load.empty:
         raise ValueError(f"the sweep has no runs at load {load:g}")
-    pooled: dict[str, np.ndarray] = {}
+    measured: dict[str, list[pd.DataFrame]] = {}
     for scheduler in _schedulers(at_load):
-        parts = []
+        measured[scheduler] = []
         for _, row in at_load[at_load["scheduler"] == scheduler].iterrows():
             path = _records_path(row, runs_dir)
             if not path.exists():
@@ -198,9 +200,33 @@ def pooled_slowdowns(sweep: pd.DataFrame, runs_dir: Path, load: float) -> dict[s
             records = pd.read_parquet(
                 path, columns=["arrival", "start", "end", "duration", "measured"]
             )
-            parts.append(add_job_metrics(records[records["measured"]])["slowdown"].to_numpy())
-        pooled[scheduler] = np.sort(np.concatenate(parts))
-    return pooled
+            measured[scheduler].append(records[records["measured"]])
+    return measured
+
+
+def pooled_slowdowns(sweep: pd.DataFrame, runs_dir: Path, load: float) -> dict[str, np.ndarray]:
+    """Sorted bounded slowdowns of every measured job at load, pooled over seeds."""
+    return {
+        scheduler: np.sort(
+            np.concatenate([add_job_metrics(part)["slowdown"].to_numpy() for part in parts])
+        )
+        for scheduler, parts in _measured_records(sweep, runs_dir, load).items()
+    }
+
+
+def longest_waits(sweep: pd.DataFrame, runs_dir: Path, load: float) -> pd.DataFrame:
+    """Per scheduler, the 99.9th percentile and the largest wait of measured jobs at load."""
+    rows = []
+    for scheduler, parts in _measured_records(sweep, runs_dir, load).items():
+        waits = np.concatenate([(part["start"] - part["arrival"]).to_numpy() for part in parts])
+        rows.append(
+            {
+                "scheduler": scheduler,
+                "p999_wait": float(np.percentile(waits, 99.9)),
+                "max_wait": float(waits.max()),
+            }
+        )
+    return pd.DataFrame(rows)
 
 
 def plot_slowdown_cdf(sweep: pd.DataFrame, runs_dir: Path, load: float, path: Path) -> None:
@@ -302,8 +328,29 @@ def _oracle_gain_kept(sweep: pd.DataFrame) -> str | None:
     return markdown_table(["Scheduler", *(f"load {load:g}" for load in loads)], rows)
 
 
-def results_table(sweep: pd.DataFrame, detail_load: float) -> str:
-    """Markdown tables of the sweep: key metrics against load, and every metric at one load."""
+def _per_slice(sweep: pd.DataFrame, metric: str, load: float) -> str:
+    at_load = sweep[np.isclose(sweep["target_load"], load)]
+    names = _display_names(sweep)
+    starts = at_load.groupby("seed")["slice_start"].first().sort_index()
+    header = [
+        f"seed {seed} (day {start // DAY}, {start % DAY // HOUR:02d}:00)"
+        for seed, start in starts.items()
+    ]
+    values = at_load.pivot_table(index="scheduler", columns="seed", values=metric)
+    rows = [
+        [names[s], *(_number(float(values.loc[s, seed])) for seed in starts.index)]
+        for s in _schedulers(at_load)
+    ]
+    return markdown_table(["Scheduler", *header], rows)
+
+
+def results_table(
+    sweep: pd.DataFrame, detail_load: float, waits: pd.DataFrame | None = None
+) -> str:
+    """Markdown tables of the sweep: key metrics against load, and every metric at one load.
+
+    waits, from longest_waits at detail_load, adds a table of the longest waits.
+    """
     seeds = sorted(sweep["seed"].unique())
     loads = sorted(sweep["target_load"].unique())
     t = float(stats.t.ppf((1 + LEVEL) / 2, len(seeds) - 1)) if len(seeds) > 1 else float("nan")
@@ -328,6 +375,27 @@ def results_table(sweep: pd.DataFrame, detail_load: float) -> str:
             kept,
         ]
     )
+    waits_section = (
+        []
+        if waits is None
+        else [
+            f"## Longest waits at target load {detail_load:g}",
+            "Waits of every measured job, pooled over seeds. A mean hides starvation: a scheduler "
+            "can keep the average wait short and still hold a few jobs back for a long time.",
+            markdown_table(
+                ["Scheduler", "p99.9 wait (s)", "longest wait (s)"],
+                [
+                    [names[str(scheduler)], _number(float(p999)), _number(float(longest))]
+                    for scheduler, p999, longest in zip(
+                        waits["scheduler"],
+                        waits["p999_wait"].to_numpy(dtype=np.float64),
+                        waits["max_wait"].to_numpy(dtype=np.float64),
+                        strict=True,
+                    )
+                ],
+            ),
+        ]
+    )
 
     sections = [
         "# Sweep results",
@@ -349,6 +417,12 @@ def results_table(sweep: pd.DataFrame, detail_load: float) -> str:
         "different times or power states (battery or mains) can differ by a few times, so compare "
         "decision times only by order of magnitude.",
         markdown_table(["Scheduler", *AT_LOAD_COLUMNS.values()], detail),
+        f"## Mean job completion time (s) on each slice at target load {detail_load:g}",
+        "The ± in the tables above mixes how much busier one slice is than another with how the "
+        "schedulers compare. This table shows each slice apart, so they can be compared slice by "
+        "slice.",
+        _per_slice(sweep, "mean_jct", detail_load),
+        *waits_section,
         "## Target load and achieved CPU utilisation",
         "Achieved utilisation counts busy time inside the measured window only; work of jobs "
         "that run past the window's end is offered but not counted.",
@@ -381,6 +455,7 @@ def make_plots(sweep_path: Path, runs_dir: Path, out_dir: Path, cdf_load: float 
     cdf = out_dir / f"slowdown_cdf_load{cdf_load:g}.png"
     plot_slowdown_cdf(sweep, runs_dir, cdf_load, cdf)
     table = out_dir / "sweep_results.md"
-    table.write_text(results_table(sweep, cdf_load), encoding="utf-8")
+    waits = longest_waits(sweep, runs_dir, cdf_load)
+    table.write_text(results_table(sweep, cdf_load, waits), encoding="utf-8")
     for path in (jct, slowdown, cdf, table):
         log.info("wrote %s", path)

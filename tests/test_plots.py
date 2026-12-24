@@ -1,12 +1,15 @@
 import math
+from dataclasses import replace
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 import pytest
 
 from clustersched.cli import main
 from clustersched.experiments.plots import (
     SERIES,
+    longest_waits,
     plot_slowdown_cdf,
     pooled_slowdowns,
     results_table,
@@ -51,6 +54,7 @@ def summary_rows(values: dict[tuple[str, float, int], float]) -> pd.DataFrame:
             "scheduler_name": NAMES.get(scheduler, scheduler),
             "target_load": load,
             "seed": seed,
+            "slice_start": 6 * 86_400 + seed * 6 * 3600,
             **{metric: value for metric in METRICS},
         }
         for (scheduler, load, seed), value in values.items()
@@ -99,6 +103,8 @@ def test_table_lists_schedulers_in_fixed_order_with_intervals() -> None:
     # Seeds 10 and 12: mean 11, sd 1.414, t for 1 degree of freedom is 12.71.
     assert "| SJF (oracle) | 10.0 ± 0.00 | 11.0 ± 12.7 |" in table
     assert "n = 2, t = 12.71" in table
+    assert "| Scheduler | seed 0 (day 6, 00:00) | seed 1 (day 6, 06:00) |" in table
+    assert "| SJF (oracle) | 10.0 | 12.0 |" in table
 
 
 def test_a_scheduler_without_a_colour_is_refused() -> None:
@@ -124,6 +130,40 @@ def test_pooled_slowdowns_hold_every_measured_job_of_every_seed(
         assert values[0] >= 1.0
 
 
+def test_longest_waits_cover_every_measured_job_of_every_seed(
+    finished_sweep: tuple[Path, Path],
+) -> None:
+    out, runs = finished_sweep
+    summaries = pd.read_parquet(out)
+    waits = longest_waits(summaries, runs, 0.9).set_index("scheduler")
+    for scheduler in GRID.schedulers:
+        expected = []
+        for seed in GRID.seeds:
+            config = replace(BASE, scheduler=scheduler, target_load=0.9, seed=seed)
+            records = pd.read_parquet(runs / config.run_id / "records.parquet")
+            measured = records[records["measured"]]
+            expected.append((measured["start"] - measured["arrival"]).to_numpy())
+        pooled = np.concatenate(expected)
+        assert waits.loc[scheduler, "max_wait"] == pooled.max()
+        assert waits.loc[scheduler, "p999_wait"] == pytest.approx(np.percentile(pooled, 99.9))
+
+
+def test_table_lists_the_longest_waits_when_given() -> None:
+    values = {(s, 0.9, seed): 1.0 for s in ("fifo-first-fit", "sjf-oracle") for seed in (0, 1)}
+    waits = pd.DataFrame(
+        {
+            "scheduler": ["sjf-oracle", "fifo-first-fit"],
+            "p999_wait": [400.0, 300.0],
+            "max_wait": [5000.0, 2500.0],
+        }
+    )
+    table = results_table(summary_rows(values), detail_load=0.9, waits=waits)
+    assert "## Longest waits at target load 0.9" in table
+    assert "| SJF (oracle) | 400 | 5000 |" in table
+    assert "| FIFO first-fit | 300 | 2500 |" in table
+    assert "Longest waits" not in results_table(summary_rows(values), detail_load=0.9)
+
+
 def test_cdf_needs_the_load_and_the_job_records(
     finished_sweep: tuple[Path, Path], tmp_path: Path
 ) -> None:
@@ -147,6 +187,7 @@ def test_cli_writes_three_figures_and_the_table(
     table = (figures / "sweep_results.md").read_text(encoding="utf-8")
     assert "8 runs, 2 schedulers, target loads 0.5, 0.9, seeds 1, 2" in table
     assert "## Every metric at target load 0.9" in table
+    assert "## Longest waits at target load 0.9" in table
 
 
 def test_table_reports_the_share_of_the_oracle_gain_kept() -> None:
