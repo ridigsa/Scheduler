@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from clustersched.experiments import optimality_gap, plots, run, sweep
+from clustersched.experiments import optimality_gap, plots, replay, run, sweep
 from clustersched.predict import duration_model
 from clustersched.sim import perf
 from clustersched.trace import alibaba, summary, synthetic
@@ -120,6 +120,17 @@ def build_parser() -> argparse.ArgumentParser:
     gap.add_argument("--split", type=Path, default=Path("configs/split.yaml"))
     gap.add_argument("--out-dir", type=Path, default=Path("results"))
     gap.set_defaults(run=run_optimality_gap)
+
+    export = commands.add_parser(
+        "export-replay", help="write half an hour of two runs to viewer/replay.json"
+    )
+    export.add_argument("--config", type=Path, default=Path("configs/run.yaml"))
+    export.add_argument("--replay", type=Path, default=Path("configs/replay.yaml"))
+    export.add_argument("--processed-dir", type=Path, default=Path("data/processed"))
+    export.add_argument("--split", type=Path, default=Path("configs/split.yaml"))
+    export.add_argument("--runs-dir", type=Path, default=Path("results/runs"))
+    export.add_argument("--out", type=Path, default=Path("viewer/replay.json"))
+    export.set_defaults(run=run_export_replay)
     return parser
 
 
@@ -181,6 +192,17 @@ def run_optimality_gap(args: argparse.Namespace) -> None:
         args.processed_dir,
         args.split,
         args.out_dir,
+    )
+
+
+def run_export_replay(args: argparse.Namespace) -> None:
+    replay.export_replay(
+        run.load_config(args.config),
+        replay.load_replay_config(args.replay),
+        args.processed_dir,
+        args.split,
+        args.runs_dir,
+        args.out,
     )
 
 

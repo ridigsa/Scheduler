@@ -11,6 +11,12 @@ the best possible schedule with CP-SAT, to see how far each heuristic is from it
 durations cut mean job completion time (JCT) from 250 s under FIFO to 110 s, keeping 91% of the
 gain that exact durations give (97.0 s).
 
+**Replay:** the page in [viewer/](viewer/) plays half an hour of FIFO first-fit and SJF (predicted)
+side by side on the same jobs. By the end of it, 40,914 jobs are waiting under FIFO first-fit and
+7,425 under SJF (predicted).
+
+![The replay viewer playing the half hour](viewer/replay.gif)
+
 ## What I built
 
 ```
@@ -37,6 +43,8 @@ gain that exact durations give (97.0 s).
                                                                     -> figures and tables
 
  opt/cpsat_bound.py + experiments/optimality_gap.py -> results/optimality_gap.md
+
+ results/runs -> experiments/replay.py -> viewer/replay.json -> viewer/index.html
 ```
 
 - **Simulator** (`sim/`): identical machines with CPU and memory, non-preemptive jobs, all
@@ -54,6 +62,10 @@ gain that exact durations give (97.0 s).
 - **Offline bound** (`opt/`): CP-SAT minimises total JCT on instances of 30 to 60 jobs. Its
   objective bound is a lower bound for every schedule, even when the search stops at the time
   limit.
+- **Replay viewer** (`viewer/`): static HTML, CSS and plain JavaScript. `cs export-replay` writes
+  half an hour of two sweep runs to `viewer/replay.json` (204 KB): each machine's CPU and memory
+  in use averaged over 5 s, the queue, and the jobs finished. The page animates the machines as
+  bars and draws the queue and the mean JCT of finished jobs as they grow.
 
 ## Results
 
@@ -154,6 +166,7 @@ make perf         # simulator throughput, results/sim_perf.md
 make experiments  # the load sweep; resumes if stopped
 make bound        # every scheduler against the CP-SAT bound on small instances
 make plots        # figures and results/sweep_results.md
+make viewer       # half an hour of two runs for the replay page, viewer/replay.json
 make test         # the test suite; make lint runs ruff and mypy
 ```
 
@@ -162,7 +175,15 @@ with the 2 workers set in `configs/sweep.yaml`. The predictor took about 15 minu
 about 8.
 
 Run settings live in `configs/`: `run.yaml` for one run, `sweep.yaml` for the grid,
-`optimality_gap.yaml` for the bound, `split.yaml` for the day split.
+`optimality_gap.yaml` for the bound, `replay.yaml` for the viewer's half hour, `split.yaml` for
+the day split.
+
+To watch the replay on your own machine, serve the folder and open http://localhost:8000.
+Browsers block the page's data file when the page is opened straight from disk.
+
+```
+uv run python -m http.server -d viewer
+```
 
 ### With Docker
 
@@ -174,8 +195,9 @@ docker build -t cluster-sched .
 docker run --rm -v "${PWD}/data:/app/data" -v "${PWD}/results:/app/results" cluster-sched
 ```
 
-I have not run the image myself because Docker is not installed on my laptop. CI builds it and
-runs the test suite inside it.
+The replay data goes to `viewer/replay.json`; mount `viewer/` too to keep it. I have not run
+the image myself because Docker is not installed on my laptop. CI builds it and runs the test
+suite inside it.
 
 ## References
 

@@ -1,4 +1,4 @@
-.PHONY: setup test lint data predictor perf experiments plots bound reproduce
+.PHONY: setup test lint data predictor perf experiments plots bound viewer reproduce
 
 setup:
 	uv sync --locked
@@ -39,6 +39,10 @@ plots:
 bound:
 	uv run cs optimality-gap
 
+# Reads the two runs configs/replay.yaml names from results/runs, running them if they are missing.
+viewer:
+	uv run cs export-replay
+
 # Each stage needs the one before it, so they run one after another even under make -j.
 reproduce:
 	$(MAKE) setup
@@ -48,3 +52,4 @@ reproduce:
 	$(MAKE) experiments
 	$(MAKE) bound
 	$(MAKE) plots
+	$(MAKE) viewer

@@ -1,0 +1,14 @@
+# The stretch `cs export-replay` writes to viewer/replay.json. Everything else (machines, slice
+# lengths) comes from run.yaml, so the replay is part of the same runs the sweep reports; runs
+# already in results/runs are read, not run again.
+schedulers: [fifo-first-fit, sjf-predicted]
+target_load: 0.9
+# The slice starting day 7, 00:00: the one where the schedulers differ most.
+seed: 1
+# Minutes after the slice's first arrival, in simulated time. Both queues are empty at minute 185
+# and fill up over the next half hour. Earlier half hours look alike under every scheduler,
+# because almost nothing waits.
+window_start_minutes: 185
+window_minutes: 30
+# Each machine's CPU and memory in use are averaged over steps this long.
+step_seconds: 5

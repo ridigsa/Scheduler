@@ -1,0 +1,213 @@
+/* Colours follow the README plots: each scheduler keeps its hue in every figure. */
+.viz-root {
+  color-scheme: light;
+  --surface: #ffffff;
+  --page: #f9f9f9;
+  --ink: #191919;
+  --ink-2: #666666;
+  --grid: #e7e7e7;
+  --axis: #c2c2c2;
+  --ring: rgba(11, 11, 11, 0.1);
+  --c1: #257de0;
+  --c2: #f47230;
+  --c3: #00b894;
+  --c4: #f2a600;
+  --c5: #ee7fac;
+  --c6: #008a17;
+  --c7: #6a4ce2;
+}
+
+@media (prefers-color-scheme: dark) {
+  .viz-root {
+    color-scheme: dark;
+    --surface: #191919;
+    --page: #0b0b0b;
+    --ink: #efefef;
+    --ink-2: #9c9c9c;
+    --grid: #303030;
+    --axis: #474747;
+    --ring: rgba(255, 255, 255, 0.1);
+    --c1: #338ced;
+    --c2: #e76624;
+    --c3: #00a888;
+    --c4: #d28e05;
+    --c5: #e24d8b;
+    --c6: #0aac23;
+    --c7: #9887ef;
+  }
+}
+
+.series-sjf-oracle { --series: var(--c1); }
+.series-tetris-oracle { --series: var(--c2); }
+.series-best-fit { --series: var(--c3); }
+.series-easy-oracle { --series: var(--c4); }
+.series-fifo-first-fit { --series: var(--c5); }
+.series-sjf-predicted { --series: var(--c6); }
+.series-easy-predicted { --series: var(--c7); }
+
+* { box-sizing: border-box; }
+
+html, body { margin: 0; }
+
+body { background: var(--page); }
+
+.viz-root {
+  min-height: 100vh;
+  background: var(--page);
+  color: var(--ink);
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  font-size: 15px;
+  line-height: 1.45;
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 24px 20px 40px;
+}
+
+h1 { font-size: 22px; font-weight: 600; margin: 0 0 6px; }
+h2 { font-size: 16px; font-weight: 600; margin: 0; display: flex; align-items: center; gap: 8px; }
+.lede { color: var(--ink-2); margin: 0 0 16px; max-width: 760px; }
+
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.controls button, .controls select {
+  font: inherit;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--axis);
+  border-radius: 6px;
+  padding: 4px 12px;
+}
+.controls button { min-width: 72px; cursor: pointer; }
+.controls label { color: var(--ink-2); display: flex; align-items: center; gap: 6px; }
+#scrub { flex: 1 1 240px; }
+.clock { color: var(--ink-2); font-variant-numeric: tabular-nums; min-width: 130px; }
+
+.panels {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: 16px;
+}
+
+.panel, .charts figure {
+  background: var(--surface);
+  border: 1px solid var(--ring);
+  border-radius: 8px;
+  padding: 16px;
+  margin: 0;
+}
+
+.key {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+  background: var(--series);
+}
+.line-key {
+  display: inline-block;
+  width: 14px;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--series);
+  vertical-align: middle;
+}
+
+.stats {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+  margin: 12px 0 16px;
+}
+.stat .label { color: var(--ink-2); font-size: 12px; }
+.stat .value { font-size: 22px; font-weight: 600; }
+
+.machines {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  height: 120px;
+  border-bottom: 1px solid var(--axis);
+}
+.machine {
+  position: relative;
+  flex: 0 1 24px;
+  height: 100%;
+  margin: 0 1px;
+  border-radius: 4px 4px 0 0;
+  background: color-mix(in srgb, var(--series) 14%, var(--surface));
+}
+.machine .fill {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  border-radius: 4px 4px 0 0;
+  background: var(--series);
+}
+.machine.hover .fill { filter: brightness(1.12); }
+.axis-note { color: var(--ink-2); font-size: 12px; margin-top: 6px; }
+
+.charts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: 16px;
+  margin-top: 16px;
+}
+.legend {
+  grid-column: 1 / -1;
+  display: flex;
+  gap: 20px;
+  color: var(--ink-2);
+  font-size: 13px;
+}
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+figcaption { font-weight: 600; margin-bottom: 8px; }
+.chart { display: block; width: 100%; height: 190px; cursor: crosshair; overflow: visible; }
+.chart .grid { stroke: var(--grid); stroke-width: 1; }
+.chart .axis { stroke: var(--axis); stroke-width: 1; }
+.chart .tick { fill: var(--ink-2); font-size: 11px; font-variant-numeric: tabular-nums; }
+.chart .line { fill: none; stroke: var(--series); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.chart .dot { fill: var(--series); stroke: var(--surface); stroke-width: 2; }
+.chart .now { stroke: var(--ink-2); stroke-width: 1; }
+.chart .crosshair { stroke: var(--axis); stroke-width: 1; }
+.hint { grid-column: 1 / -1; color: var(--ink-2); font-size: 12px; margin: 0; }
+
+details { margin-top: 16px; }
+summary { cursor: pointer; color: var(--ink-2); }
+.table-wrap { overflow-x: auto; margin-top: 8px; }
+table { border-collapse: collapse; font-size: 13px; background: var(--surface); }
+th, td { padding: 4px 10px; border-bottom: 1px solid var(--grid); text-align: right; font-variant-numeric: tabular-nums; }
+th { color: var(--ink-2); font-weight: 600; }
+
+.notes { color: var(--ink-2); font-size: 13px; margin-top: 20px; max-width: 760px; }
+.notes p { margin: 0 0 8px; }
+
+.tooltip {
+  position: fixed;
+  z-index: 10;
+  pointer-events: none;
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--ring);
+  border-radius: 6px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+  padding: 8px 10px;
+  font-size: 13px;
+  min-width: 150px;
+}
+.tooltip .title { color: var(--ink-2); margin-bottom: 4px; }
+.tooltip .row { display: flex; align-items: center; gap: 8px; }
+.tooltip .row strong { font-variant-numeric: tabular-nums; }
+.tooltip .row span:last-child { color: var(--ink-2); }
+
+.error { background: var(--surface); border: 1px solid var(--ring); border-radius: 8px; padding: 16px; }
+
+@media (max-width: 560px) {
+  .stats { grid-template-columns: repeat(2, 1fr); }
+}

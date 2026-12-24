@@ -1,5 +1,6 @@
-# Runs `make reproduce` from a clean environment. Everything it writes goes under data/, models/
-# and results/: mount results/ to keep the outputs and data/ to skip the download on a second run.
+# Runs `make reproduce` from a clean environment. Everything it writes goes under data/, models/,
+# results/ and viewer/: mount results/ and viewer/ to keep the outputs and data/ to skip the
+# download on a second run.
 FROM python:3.11-slim-trixie
 
 # lightgbm's Linux wheel loads the system OpenMP runtime, which slim images leave out.

@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Scheduler replay</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main class="viz-root">
+    <header>
+      <h1>Two schedulers, the same jobs, half an hour</h1>
+      <p id="lede" class="lede"></p>
+    </header>
+
+    <div class="controls">
+      <button id="play" type="button">Pause</button>
+      <label>Speed
+        <select id="speed">
+          <option value="30">30x</option>
+          <option value="60" selected>60x</option>
+          <option value="120">120x</option>
+        </select>
+      </label>
+      <input id="scrub" type="range" min="0" value="0" aria-label="Time in the half hour">
+      <span id="clock" class="clock"></span>
+    </div>
+
+    <div id="panels" class="panels"></div>
+
+    <section class="charts">
+      <div id="legend" class="legend"></div>
+      <figure>
+        <figcaption>Jobs waiting</figcaption>
+        <svg id="chart-waiting" class="chart"></svg>
+      </figure>
+      <figure>
+        <figcaption>Mean job completion time of finished jobs (s)</figcaption>
+        <svg id="chart-jct" class="chart"></svg>
+      </figure>
+      <p class="hint">Click a chart to jump to that moment.</p>
+    </section>
+
+    <details>
+      <summary>Numbers by minute</summary>
+      <div class="table-wrap"><table id="table"></table></div>
+    </details>
+
+    <footer id="notes" class="notes"></footer>
+    <div id="tooltip" class="tooltip" hidden></div>
+  </main>
+  <script src="app.js"></script>
+</body>
+</html>
