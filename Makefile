@@ -1,4 +1,4 @@
-.PHONY: setup test lint data predictor experiments plots
+.PHONY: setup test lint data predictor experiments plots bound
 
 setup:
 	uv sync --locked
@@ -29,3 +29,8 @@ experiments:
 # Needs results/runs from experiments: the slowdown CDF reads every job's record.
 plots:
 	uv run cs plots
+
+# Every scheduler against the CP-SAT bound on small instances, with up to time_limit seconds of
+# search each (configs/optimality_gap.yaml). The predicted schedulers need make predictor.
+bound:
+	uv run cs optimality-gap

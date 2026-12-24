@@ -257,7 +257,8 @@ def _number(value: float) -> str:
     return f"{value:.2f}"
 
 
-def _table(header: list[str], rows: list[list[str]]) -> str:
+def markdown_table(header: list[str], rows: list[list[str]]) -> str:
+    """A markdown table with one header row; cells are already formatted."""
     lines = ["| " + " | ".join(header) + " |", "|" + "|".join("---" for _ in header) + "|"]
     lines += ["| " + " | ".join(row) + " |" for row in rows]
     return "\n".join(lines)
@@ -279,7 +280,7 @@ def _by_load(sweep: pd.DataFrame, metric: str, with_interval: bool) -> str:
                 cell += f" ± {_number(half)}"
             cells.append(cell)
         rows.append(cells)
-    return _table(["Scheduler"] + [f"load {load:g}" for load in loads], rows)
+    return markdown_table(["Scheduler"] + [f"load {load:g}" for load in loads], rows)
 
 
 def _oracle_gain_kept(sweep: pd.DataFrame) -> str | None:
@@ -298,7 +299,7 @@ def _oracle_gain_kept(sweep: pd.DataFrame) -> str | None:
             kept = means[(BASELINE, load)] - means[(predicted, load)]
             cells.append(f"{kept / gain:.0%}" if gain > 0 else "n/a")
         rows.append(cells)
-    return _table(["Scheduler", *(f"load {load:g}" for load in loads)], rows)
+    return markdown_table(["Scheduler", *(f"load {load:g}" for load in loads)], rows)
 
 
 def results_table(sweep: pd.DataFrame, detail_load: float) -> str:
@@ -347,11 +348,11 @@ def results_table(sweep: pd.DataFrame, detail_load: float) -> str:
         "Decision times are wall-clock times on the machine that ran the sweep. Runs made at "
         "different times or power states (battery or mains) can differ by a few times, so compare "
         "decision times only by order of magnitude.",
-        _table(["Scheduler", *AT_LOAD_COLUMNS.values()], detail),
+        markdown_table(["Scheduler", *AT_LOAD_COLUMNS.values()], detail),
         "## Target load and achieved CPU utilisation",
         "Achieved utilisation counts busy time inside the measured window only; work of jobs "
         "that run past the window's end is offered but not counted.",
-        _table(
+        markdown_table(
             ["", *(f"load {load:g}" for load in loads)],
             [["achieved (mean over runs)", *(f"{achieved[load]:.2f}" for load in loads)]],
         ),

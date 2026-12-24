@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from clustersched.experiments import plots, run, sweep
+from clustersched.experiments import optimality_gap, plots, run, sweep
 from clustersched.predict import duration_model
 from clustersched.sim import perf
 from clustersched.trace import alibaba, summary, synthetic
@@ -108,6 +108,18 @@ def build_parser() -> argparse.ArgumentParser:
     predict.add_argument("--out", type=Path, default=Path("data/processed") / run.PREDICTIONS)
     predict.add_argument("--threads", type=int, default=6, help="LightGBM threads")
     predict.set_defaults(run=run_predict_durations)
+
+    gap = commands.add_parser(
+        "optimality-gap",
+        help="run every scheduler and the CP-SAT bound on small test-day instances and write "
+        "results/optimality_gap.md",
+    )
+    gap.add_argument("--config", type=Path, default=Path("configs/run.yaml"))
+    gap.add_argument("--gap", type=Path, default=Path("configs/optimality_gap.yaml"))
+    gap.add_argument("--processed-dir", type=Path, default=Path("data/processed"))
+    gap.add_argument("--split", type=Path, default=Path("configs/split.yaml"))
+    gap.add_argument("--out-dir", type=Path, default=Path("results"))
+    gap.set_defaults(run=run_optimality_gap)
     return parser
 
 
@@ -159,6 +171,16 @@ def run_train_predictor(args: argparse.Namespace) -> None:
 def run_predict_durations(args: argparse.Namespace) -> None:
     duration_model.predict_durations(
         args.processed_dir, args.split, args.model, args.out, args.threads
+    )
+
+
+def run_optimality_gap(args: argparse.Namespace) -> None:
+    optimality_gap.optimality_gap(
+        optimality_gap.load_gap_config(args.gap),
+        run.load_config(args.config),
+        args.processed_dir,
+        args.split,
+        args.out_dir,
     )
 
 

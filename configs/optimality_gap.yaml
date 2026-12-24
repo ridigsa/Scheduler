@@ -1,0 +1,20 @@
+# Small instances for `cs optimality-gap`: every scheduler and the CP-SAT bound on the same jobs.
+# Each scheduler's own settings come from run.yaml.
+# The predicted schedulers read data/processed/predicted_duration.parquet (make predictor).
+schedulers:
+  [fifo-first-fit, best-fit, sjf-oracle, sjf-predicted, easy-oracle, easy-predicted, tetris-oracle]
+# Consecutive test-day tasks per instance and the machines they run on. The model has one
+# yes-or-no variable per job and machine, so larger instances quickly stop at the time limit
+# without a proof of optimality.
+sizes:
+  - {jobs: 30, machines: 4}
+  - {jobs: 60, machines: 8}
+instances: 10
+# Cores per machine; memory shrinks by the same share of a trace machine. On 96-core trace
+# machines a few dozen tasks of about one core each never wait, so every scheduler would match
+# the bound and the comparison would say nothing.
+machine_cpu: 4
+# Seconds of search per instance, and CP-SAT's threads.
+time_limit: 60
+workers: 8
+seed: 0
